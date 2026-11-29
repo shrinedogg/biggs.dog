@@ -13,7 +13,7 @@ metadata:
 # at :8080/mcp.
 #
 # Unlike the hosted https://schemas.fluxoperator.dev/mcp endpoint, this
-# containerised instance runs inside the cluster (ghcr.io/shrinedogg/flux-
+# containerised instance runs inside the cluster (docker.io/shrinedogg/flux-
 # schema-mcp, a self-host port of the schema-catalog Worker) and is reachable
 # by kagent's RemoteMCPServer at the /mcp path. The server is stateless;
 # catalog data is read from the CATALOG_DIR mount and, when enabled, fetched
@@ -61,7 +61,7 @@ spec:
                       - linux
       containers:
         - name: server
-          image: ghcr.io/shrinedogg/flux-schema-mcp:v0.1.0
+          image: docker.io/shrinedogg/flux-schema-mcp:v0.1.0
           imagePullPolicy: Always
           env:
             # Listen port (matches the containerPort / Service / probes below).

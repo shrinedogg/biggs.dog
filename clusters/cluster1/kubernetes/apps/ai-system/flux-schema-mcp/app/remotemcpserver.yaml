@@ -12,7 +12,7 @@ spec:
     Kubernetes and CNCF ecosystem: authoritative JSON schemas and greppable
     field indexes for core Kubernetes, OpenShift, Flux, and 100+ CNCF
     projects, no cluster required. Self-hosted port of the hosted
-    schemas.fluxoperator.dev/mcp endpoint (ghcr.io/shrinedogg/flux-schema-mcp).
+    schemas.fluxoperator.dev/mcp endpoint (docker.io/shrinedogg/flux-schema-mcp).
   protocol: STREAMABLE_HTTP
   url: http://flux-schema-mcp.ai-system:8080/mcp
   sseReadTimeout: 5m0s
