@@ -58,3 +58,19 @@ spec:
         - ports:
             - port: "443"
               protocol: TCP
+    # The digest-pinned debian:trixie base image (build branch Dockerfile)
+    # still ships plain-HTTP apt sources (http://deb.debian.org,
+    # http://deb.debian.org/debian-security) -> port 80. A cold buildx cache
+    # makes `apt-get update` fetch live, which the 443-only rule above does
+    # not cover: 2026-11-29 run 46243956004 failed with
+    # "Cannot initiate the connection to deb.debian.org:80 ... connection
+    # timed out" (Ign/Err on all three trixie repos, then
+    # "Unable to locate package", exit 100). The 11-08/11-12 greens had a
+    # warm cache (apt layer CACHED, no live fetch).
+    - toFQDNs:
+        - matchName: deb.debian.org
+        - matchName: security.debian.org
+      toPorts:
+        - ports:
+            - port: "80"
+              protocol: TCP
