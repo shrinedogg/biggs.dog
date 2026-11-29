@@ -7,8 +7,8 @@
 #
 # hermes-pg-test = a copy of ../app/deployment.yaml with the six changes of
 # plan 7.5:
-#   1. image -> pg-port-52aa143 (hermes-agent fork branch pg-backend-port @
-#      52aa14301f2eae8310f72790c0b9d6bb3df5ea77; build via the fork's
+#   1. image -> pg-port-6481bb8 (hermes-agent fork branch pg-stage5 @
+#      6481bb89c8bcdbd03b8e96cb3d8cec2c75ece1df; build via the fork's
 #      dockerhub-custom-build workflow, see ROUTEB-handoff.md step 0)
 #   2. name + app.kubernetes.io/name -> hermes-pg-test, so the production
 #      Service and HTTPRoute (both select app.kubernetes.io/name=hermes) keep
@@ -69,10 +69,11 @@ spec:
       containers:
         - name: gateway
           # Test build from github.com/shrinedogg/hermes-agent branch
-          # pg-backend-port @ 52aa14301f2eae8310f72790c0b9d6bb3df5ea77
-          # (stage-1 PG state backend + pool-cascade fix), pushed by the
-          # dockerhub-custom-build workflow as pg-port-52aa143.
-          image: docker.io/shrinedogg/hermes-agent:pg-port-52aa143
+          # pg-stage5 @ 6481bb89c8bcdbd03b8e96cb3d8cec2c75ece1df
+          # (full PG state backend: stages 1-5, whole contract suite
+          # green), pushed by the
+          # dockerhub-custom-build workflow as pg-port-6481bb8.
+          image: docker.io/shrinedogg/hermes-agent:pg-port-6481bb8
           env:
             # Dashboard on, bound 0.0.0.0 by image default; public URL pinned
             # so the OIDC redirect URI = https://hermes.biggs.dog/auth/callback.
@@ -202,7 +203,7 @@ spec:
         - name: gateway
           # Second writer (plan 7.5 step 5): same test build, own volume;
           # both writers resolve to one PG schema.
-          image: docker.io/shrinedogg/hermes-agent:pg-port-52aa143
+          image: docker.io/shrinedogg/hermes-agent:pg-port-6481bb8
           env:
             - name: HERMES_DASHBOARD
               value: "1"
