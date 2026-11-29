@@ -211,6 +211,9 @@ kubectl -n hermes exec deploy/hermes-pg-test-2 -- tail -n 3 /opt/data/config.yam
 
 ```
 kubectl -n hermes exec deploy/hermes-pg-test-2 -- curl -s --max-time 10 https://mistral.biggs.dog/v1/models
+If that 401s, same as step 3 - read the bearer inside the pod:
+
+kubectl -n hermes exec deploy/hermes-pg-test-2 -- sh -c 'curl -s --max-time 10 -H "Authorization: Bearer $(cat /var/run/secrets/pocketid-model-jwt/mistral)" https://mistral.biggs.dog/v1/models'
 ```
 
 ```
