@@ -123,19 +123,35 @@ kubectl -n hermes rollout status deploy/hermes-pg-test
 kubectl -n hermes rollout status deploy/hermes-pg-test-2
 ```
 
-## Step 3 - let writer 1 start once, then set the provider and restart
+## Step 3 - let writer 1 start once, then set the state provider + model and restart
 
 The first start writes the default config into the fresh PVC. The tail
 line shows that default config is there (the plan's first-start check).
-Then append the persistence block and restart: the pod boots with
-provider postgres + HERMES_DATABASE_URL.
+A fresh PVC also has no model selection: the seed default points at a
+provider the pod has no credentials for, and the 018 model-routes
+cont-init only writes the providers.mistral entry (base_url + key_cmd
+reading the pocketid-model-jwt volume), not the model pick. So discover
+the model the gateway serves, append both blocks, and restart: the pod
+boots with state provider postgres + HERMES_DATABASE_URL and a working
+chat model.
 
 ```
 kubectl -n hermes exec deploy/hermes-pg-test -- tail -n 3 /opt/data/config.yaml
 ```
 
 ```
-kubectl -n hermes exec deploy/hermes-pg-test -- sh -c 'printf "persistence:\n  provider: postgres\n" >> /opt/data/config.yaml'
+kubectl -n hermes exec deploy/hermes-pg-test -- curl -s --max-time 10 https://mistral.biggs.dog/v1/models
+```
+
+If that 401s, run the discovery with the bearer read inside the pod
+(wrap in sh -c so the $(cat ...) substitution runs remotely, not on
+the laptop, where that path does not exist):
+
+kubectl -n hermes exec deploy/hermes-pg-test -- sh -c 'curl -s --max-time 10 -H "Authorization: Bearer $(cat /var/run/secrets/pocketid-model-jwt/mistral)" https://mistral.biggs.dog/v1/models'
+Use the model id it prints (one entry is enough) in the line below.
+
+```
+kubectl -n hermes exec deploy/hermes-pg-test -- sh -c 'printf "persistence:\n  provider: postgres\nmodel:\n  provider: mistral\n  default: mistral/<model id>\n" >> /opt/data/config.yaml'
 ```
 
 ```
@@ -194,7 +210,14 @@ kubectl -n hermes exec deploy/hermes-pg-test-2 -- tail -n 3 /opt/data/config.yam
 ```
 
 ```
-kubectl -n hermes exec deploy/hermes-pg-test-2 -- sh -c 'printf "persistence:\n  provider: postgres\n" >> /opt/data/config.yaml'
+kubectl -n hermes exec deploy/hermes-pg-test-2 -- curl -s --max-time 10 https://mistral.biggs.dog/v1/models
+If that 401s, same as step 3 - read the bearer inside the pod:
+
+kubectl -n hermes exec deploy/hermes-pg-test-2 -- sh -c 'curl -s --max-time 10 -H "Authorization: Bearer $(cat /var/run/secrets/pocketid-model-jwt/mistral)" https://mistral.biggs.dog/v1/models'
+```
+
+```
+kubectl -n hermes exec deploy/hermes-pg-test-2 -- sh -c 'printf "persistence:\n  provider: postgres\nmodel:\n  provider: mistral\n  default: mistral/<model id>\n" >> /opt/data/config.yaml'
 ```
 
 ```
