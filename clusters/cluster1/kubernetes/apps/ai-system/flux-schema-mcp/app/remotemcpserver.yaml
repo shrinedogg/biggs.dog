@@ -1,0 +1,20 @@
+---
+# Registers the in-cluster flux-schema-mcp server as a kagent tool source.
+# Mirrors the pattern established by exa-mcp and mindwtr-mcp.
+apiVersion: api.kagent.dev/v1alpha3
+kind: RemoteMCPServer
+metadata:
+  name: flux-schema-mcp
+  namespace: ai-system
+spec:
+  description: >-
+    Flux Schema Catalog MCP — LLM-friendly kubectl explain for the
+    Kubernetes and CNCF ecosystem: authoritative JSON schemas and greppable
+    field indexes for core Kubernetes, OpenShift, Flux, and 100+ CNCF
+    projects, no cluster required. Self-hosted port of the hosted
+    schemas.fluxoperator.dev/mcp endpoint (ghcr.io/shrinedogg/flux-schema-mcp).
+  protocol: STREAMABLE_HTTP
+  url: http://flux-schema-mcp.ai-system:8080/mcp
+  sseReadTimeout: 5m0s
+  terminateOnClose: true
+  timeout: 30s

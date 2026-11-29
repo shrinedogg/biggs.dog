@@ -654,3 +654,49 @@ spec:
         - matchLabels:
             k8s:io.kubernetes.pod.namespace: hister
             app.kubernetes.io/name: hister
+---
+# flux-schema-mcp fetches the hosted Flux Schema Catalog (index + schema
+# objects its CATALOG_DIR mount lacks) over HTTPS from CATALOG_ORIGIN
+# (default https://schemas.fluxoperator.dev/catalog). One stable FQDN, so a
+# toFQDNs allow is the strict form (pattern: allow-egress-substrate-b2). No
+# DNS rule needed: allow-egress-dns (endpointSelector: {}) already grants :53
+# L7 for every ai-system pod, which is what the toFQDNs rule relies on.
+apiVersion: cilium.io/v2
+kind: CiliumNetworkPolicy
+metadata:
+  name: allow-egress-flux-schema-mcp-origin
+  namespace: ai-system
+spec:
+  endpointSelector:
+    matchLabels:
+      app.kubernetes.io/name: flux-schema-mcp
+  egress:
+    - toFQDNs:
+        - matchName: schemas.fluxoperator.dev
+      toPorts:
+        - ports:
+            - port: "443"
+              protocol: TCP
+---
+# hermes dials the in-cluster flux-schema-mcp streamable-HTTP endpoint (its
+# mcp_servers entry points at http://flux-schema-mcp.ai-system:8080/mcp).
+# Cross-namespace ClusterIP precedent (allow-egress-to-hister +
+# allow-ingress-from-hister-mcp above): the Service VIP reverse-NATs the
+# reply, so the return path must be allowed as ingress here too, or the dial
+# is dropped after the first round-trip. The hermes-side half lives in
+# hermes.yaml (allow-egress-to-flux-schema-mcp +
+# allow-ingress-from-flux-schema-mcp).
+apiVersion: cilium.io/v2
+kind: CiliumNetworkPolicy
+metadata:
+  name: allow-ingress-from-hermes-MCP
+  namespace: ai-system
+spec:
+  endpointSelector:
+    matchLabels:
+      app.kubernetes.io/name: flux-schema-mcp
+  ingress:
+    - fromEndpoints:
+        - matchLabels:
+            k8s:io.kubernetes.pod.namespace: hermes
+            app.kubernetes.io/name: hermes

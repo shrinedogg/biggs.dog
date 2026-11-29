@@ -1,0 +1,122 @@
+---
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: flux-schema-mcp
+  namespace: ai-system
+  labels:
+    app.kubernetes.io/name: flux-schema-mcp
+---
+# Flux Schema Catalog MCP Server — self-hosted Model Context Protocol server
+# providing LLM-friendly kubectl explain for the Kubernetes/CNCF ecosystem
+# (authoritative JSON schemas + greppable field indexes) via Streamable HTTP
+# at :8080/mcp.
+#
+# Unlike the hosted https://schemas.fluxoperator.dev/mcp endpoint, this
+# containerised instance runs inside the cluster (ghcr.io/shrinedogg/flux-
+# schema-mcp, a self-host port of the schema-catalog Worker) and is reachable
+# by kagent's RemoteMCPServer at the /mcp path. The server is stateless;
+# catalog data is read from the CATALOG_DIR mount and, when enabled, fetched
+# on demand from CATALOG_ORIGIN. No cluster RBAC is required.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: flux-schema-mcp
+  namespace: ai-system
+  labels:
+    app.kubernetes.io/name: flux-schema-mcp
+    app.kubernetes.io/version: "0.1.0"
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: flux-schema-mcp
+  strategy:
+    type: RollingUpdate
+    rollingUpdate:
+      maxUnavailable: 1
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: flux-schema-mcp
+        app.kubernetes.io/version: "0.1.0"
+    spec:
+      serviceAccountName: flux-schema-mcp
+      terminationGracePeriodSeconds: 30
+      # Pin to the GPU node (nv-01), matching the rest of the ai-system stack.
+      nodeSelector:
+        nvidia.com/gpu.present: "true"
+      tolerations:
+        - key: nvidia.com/gpu
+          operator: Exists
+          effect: NoSchedule
+      affinity:
+        nodeAffinity:
+          requiredDuringSchedulingIgnoredDuringExecution:
+            nodeSelectorTerms:
+              - matchExpressions:
+                  - key: kubernetes.io/os
+                    operator: In
+                    values:
+                      - linux
+      containers:
+        - name: server
+          image: ghcr.io/shrinedogg/flux-schema-mcp:v0.1.0
+          imagePullPolicy: Always
+          env:
+            # Listen port (matches the containerPort / Service / probes below).
+            - name: PORT
+              value: "8080"
+            # Fetch on demand from the public catalog: the index and any schema
+            # objects the local CATALOG_DIR mount lacks. Set to "" to run fully
+            # offline from a mounted catalog.
+            - name: CATALOG_ORIGIN
+              value: "https://schemas.fluxoperator.dev/catalog"
+            # Base URL used in the catalog URLs returned by the tools
+            # (defaults to CATALOG_ORIGIN when unset).
+            - name: CATALOG_BASE_URL
+              value: "https://schemas.fluxoperator.dev/catalog"
+            # Endpoint advertised in the SEP-2127 server card (what MCP
+            # clients dial). Must match the RemoteMCPServer url.
+            - name: PUBLIC_BASE_URL
+              value: "http://flux-schema-mcp.ai-system:8080"
+          ports:
+            - name: http
+              containerPort: 8080
+              protocol: TCP
+          livenessProbe:
+            tcpSocket:
+              port: http
+            initialDelaySeconds: 15
+            periodSeconds: 15
+            timeoutSeconds: 5
+          readinessProbe:
+            tcpSocket:
+              port: http
+            initialDelaySeconds: 10
+            periodSeconds: 10
+            timeoutSeconds: 3
+          resources:
+            requests:
+              cpu: 50m
+              memory: 128Mi
+            limits:
+              memory: 512Mi
+          securityContext:
+            runAsNonRoot: true
+            runAsUser: 1000
+            runAsGroup: 1000
+            readOnlyRootFilesystem: true
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop:
+                - "ALL"
+            seccompProfile:
+              type: RuntimeDefault
+          volumeMounts:
+            - name: tmp
+              mountPath: /tmp
+      volumes:
+        - name: tmp
+          emptyDir:
+            sizeLimit: 100Mi

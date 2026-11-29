@@ -384,3 +384,43 @@ spec:
         - ports:
             - port: "443"
               protocol: TCP
+---
+# Flux Schema Catalog MCP (flux-schema-mcp, ai-system :8080): hermes's MCP
+# client dials the in-cluster streamable-HTTP endpoint. Cross-namespace
+# ClusterIP: the egress grant below is evaluated against the pod identity
+# (Cilium DNATs the ClusterIP to the pod); the return path is allowed on
+# both sides — here (allow-ingress-from-flux-schema-mcp) and in ai-system.yaml
+# (allow-ingress-from-hermes-MCP), per the allow-egress-to-vllm /
+# allow-ingress-from-vllm precedent.
+apiVersion: cilium.io/v2
+kind: CiliumNetworkPolicy
+metadata:
+  name: allow-egress-to-flux-schema-mcp
+  namespace: hermes
+spec:
+  endpointSelector: {}
+  egress:
+    - toEndpoints:
+        - matchLabels:
+            k8s:io.kubernetes.pod.namespace: ai-system
+            app.kubernetes.io/name: flux-schema-mcp
+      toPorts:
+        - ports:
+            - port: "8080"
+              protocol: TCP
+---
+# Return path for the flux-schema-mcp calls above: replies from the
+# flux-schema-mcp pod (reverse-NATed by the Service VIP) must be allowed as
+# ingress to the hermes pods (client-side ephemeral ports, so no toPorts).
+apiVersion: cilium.io/v2
+kind: CiliumNetworkPolicy
+metadata:
+  name: allow-ingress-from-flux-schema-mcp
+  namespace: hermes
+spec:
+  endpointSelector: {}
+  ingress:
+    - fromEndpoints:
+        - matchLabels:
+            k8s:io.kubernetes.pod.namespace: ai-system
+            app.kubernetes.io/name: flux-schema-mcp

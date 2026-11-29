@@ -27,6 +27,7 @@ resources:
   - ./kagent/cilium-agents/ks.yaml
   - ./victoria-metrics-mcp/ks.yaml
   - ./flux-mcp/ks.yaml
+  - ./flux-schema-mcp/ks.yaml
   - ./exa-mcp/ks.yaml
   - ./embeddings/ks.yaml
   - ./codebase-memory-mcp/ks.yaml
