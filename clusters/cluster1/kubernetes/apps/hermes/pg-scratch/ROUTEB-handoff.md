@@ -102,7 +102,8 @@ warning appears (the pg image build does not bake the pnpm web artifact;
 boot falls back to HERMES_WEB_DIST). If a step 4-7 round trip ever fails
 with a gateway error, run
 kubectl -n hermes exec deploy/hermes-pg-test -- hermes gateway start
-once (registers the slot for this boot) and retry.
+once (registers the slot for this boot) and retry. On writer 2 run the
+same against deploy/hermes-pg-test-2.
 
 ```
 kubectl -n hermes apply -f clusters/cluster1/kubernetes/apps/hermes/pg-scratch/hermes-pg-test.yaml
