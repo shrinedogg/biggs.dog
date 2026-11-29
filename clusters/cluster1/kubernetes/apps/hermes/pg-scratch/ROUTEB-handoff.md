@@ -143,7 +143,11 @@ kubectl -n hermes exec deploy/hermes-pg-test -- tail -n 3 /opt/data/config.yaml
 kubectl -n hermes exec deploy/hermes-pg-test -- curl -s --max-time 10 https://mistral.biggs.dog/v1/models
 ```
 
-If that 401s, add -H "Authorization: Bearer $(cat /var/run/secrets/pocketid-model-jwt/mistral)".
+If that 401s, run the discovery with the bearer read inside the pod
+(wrap in sh -c so the $(cat ...) substitution runs remotely, not on
+the laptop, where that path does not exist):
+
+kubectl -n hermes exec deploy/hermes-pg-test -- sh -c 'curl -s --max-time 10 -H "Authorization: Bearer $(cat /var/run/secrets/pocketid-model-jwt/mistral)" https://mistral.biggs.dog/v1/models'
 Use the model id it prints (one entry is enough) in the line below.
 
 ```
