@@ -6,12 +6,14 @@ under apps/hermes/pg-scratch/ (outside the hermes Kustomization inventory,
 so Flux never applies or prunes it); the apply/delete commands below are
 hand-runs. Nothing here changes the running production hermes pod.
 
-Live state verified 2026-11-26 (kagent, read-only): cnpg-hermes-state
+Live state re-verified 2026-11-29 (kagent, read-only): cnpg-hermes-state
 healthy, 3/3 ready, PG 18.1, database hermesstate, failoverDelay 60,
-primary cnpg-hermes-state-2; backup
-cnpg-hermes-state-scheduled-20261126000000 completed; ExternalSecret
-hermes-state-db Ready=True; its secret key names: HERMES_DATABASE_URL,
-stateDbPass, stateDbUser; production hermes pod Running, 0 restarts.
+currentPrimary cnpg-hermes-state-2; backup
+cnpg-hermes-state-scheduled-20261129000000 completed 2026-11-29T00:00:03Z;
+ExternalSecret hermes-state-db Ready=True; its secret key names:
+HERMES_DATABASE_URL, stateDbPass, stateDbUser; production hermes pod
+hermes-65b846d44-q8w66 Running, 0 restarts; no hermes-pg-test or
+hermes-pg-test-2 deployments present (clean slate).
 
 Run every command from the biggs.dog repo root, with this PR's branch
 (route-b/pg-scratch-pod) checked out. Record each command and its key
@@ -20,14 +22,17 @@ command and key output recorded for each.
 
 ## Step 0 - build the test image (only if pg-port-6481bb8 is not on Docker Hub yet)
 
-Docker Hub checked 2026-11-26: only the two catalog-harness2 tags exist,
-so the test image has to be built first. It builds the fork's
-pg-stage5 tip (6481bb89c8bcdbd03b8e96cb3d8cec2c75ece1df, the full
-PG state backend: stages 1-5, whole contract suite green) via the
-manual-dispatch build workflow, which can sit
-queued on the self-hosted runner for a while (normal, not a fault). The
-run's report job writes the pin line to its step summary on the run
-page (not the job log); the digest command below records it directly.
+DONE 2026-11-29: the tag is on Docker Hub (built via run 46243956004,
+success; amd64). Digest pin recorded as the key output:
+docker.io/shrinedogg/hermes-agent:pg-port-6481bb8@sha256:63083b4739b00e8bc84437434420d15f72aec4ff9fd83e45c1e1eef1c9fca774
+Skip to step 1. The build commands below stay for a future re-pin:
+they build the fork's pg-stage5 tip
+(6481bb89c8bcdbd03b8e96cb3d8cec2c75ece1df, the full PG state backend:
+stages 1-5, whole contract suite green) via the manual-dispatch build
+workflow, which can sit queued on the self-hosted runner for a while
+(normal, not a fault). The run's report job writes the pin line to its
+step summary on the run page (not the job log); the digest command
+below records it directly.
 
 ```
 gh workflow run dockerhub-custom-build.yml --repo shrinedogg/hermes-agent --ref build/dockerhub-catalog-harness2 -f commit=6481bb89c8bcdbd03b8e96cb3d8cec2c75ece1df -f tag=pg-port-6481bb8
