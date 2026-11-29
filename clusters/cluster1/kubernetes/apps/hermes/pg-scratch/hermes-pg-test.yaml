@@ -5,8 +5,8 @@
 # path apps/hermes/hermes/app with prune: true): Flux never applies or prunes
 # this directory. Do not move it into app/.
 #
-# hermes-pg-test = a copy of ../app/deployment.yaml with the six changes of
-# plan 7.5:
+# hermes-pg-test = a copy of ../app/deployment.yaml with the plan 7.5
+# changes plus the dashboard-gate fix (change 7):
 #   1. image -> pg-port-6481bb8 (hermes-agent fork branch pg-stage5 @
 #      6481bb89c8bcdbd03b8e96cb3d8cec2c75ece1df; build via the fork's
 #      dockerhub-custom-build workflow, see ROUTEB-handoff.md step 0)
@@ -25,6 +25,13 @@
 #      model-routes-init instead (change 6)
 #   6. pocketid-model-jwt + model-routes-init kept (without them the pod has
 #      no model)
+#   7. dashboard env + 9119 probes dropped: the dashboard auth gate engages
+#      on the image-default 0.0.0.0 bind and no auth provider is registered
+#      in the scratch pods (the hermes-gateway envFrom carrying the session
+#      token is deliberately absent), so the gate refused the bind and the
+#      9119 liveness probe crash-looped the pod. The route-B test needs no
+#      dashboard; the dashboard s6 slot then reports down by design (clean
+#      exit, no restart - docker/s6-rc.d/dashboard/run).
 #
 # hermes-pg-test-2 = the second-writer variant for plan 7.5 step 5: same
 # image and env, its own name and its own PVC (hermes-pg-test-2-data). Both
@@ -75,14 +82,12 @@ spec:
           # dockerhub-custom-build workflow as pg-port-6481bb8.
           image: docker.io/shrinedogg/hermes-agent:pg-port-6481bb8
           env:
-            # Dashboard on, bound 0.0.0.0 by image default; public URL pinned
-            # so the OIDC redirect URI = https://hermes.biggs.dog/auth/callback.
-            - name: HERMES_DASHBOARD
-              value: "1"
-            - name: HERMES_DASHBOARD_PUBLIC_URL
-              value: "https://hermes.biggs.dog"
-            - name: HERMES_DASHBOARD_OIDC_ISSUER
-              value: "https://id.biggs.dog"
+            # Dashboard env deliberately absent: the auth gate engages on the
+            # image-default 0.0.0.0 bind and no auth provider is registered
+            # here (the production hermes-gateway envFrom carrying the
+            # session token is not carried over), so the gate refuses an
+            # unauthenticated public bind (change 7). The route-B test needs
+            # no dashboard.
             # PostgreSQL state backend DSN (test-only secret; the production
             # hermes-gateway envFrom is deliberately NOT carried over).
             - name: HERMES_DATABASE_URL
@@ -94,20 +99,9 @@ spec:
             - name: http-dashboard
               containerPort: 9119
               protocol: TCP
-          # tcpSocket probes: every /api/ route is session-token gated, so an
-          # HTTP probe would fight the auth gate; s6 restarts the gateway if
-          # the process dies, liveness only catches a wedged listener.
-          readinessProbe:
-            tcpSocket:
-              port: http-dashboard
-            initialDelaySeconds: 20
-            periodSeconds: 10
-          livenessProbe:
-            tcpSocket:
-              port: http-dashboard
-            initialDelaySeconds: 60
-            periodSeconds: 30
-            failureThreshold: 5
+          # No probes: with the dashboard off nothing listens on 9119, so the
+          # production tcpSocket probes would crash-loop the scratch pods
+          # (change 7). The scratch pods run no Service; step 8 deletes them.
           resources:
             requests:
               cpu: 500m
@@ -205,12 +199,12 @@ spec:
           # both writers resolve to one PG schema.
           image: docker.io/shrinedogg/hermes-agent:pg-port-6481bb8
           env:
-            - name: HERMES_DASHBOARD
-              value: "1"
-            - name: HERMES_DASHBOARD_PUBLIC_URL
-              value: "https://hermes.biggs.dog"
-            - name: HERMES_DASHBOARD_OIDC_ISSUER
-              value: "https://id.biggs.dog"
+            # Dashboard env deliberately absent: the auth gate engages on the
+            # image-default 0.0.0.0 bind and no auth provider is registered
+            # here (the production hermes-gateway envFrom carrying the
+            # session token is not carried over), so the gate refuses an
+            # unauthenticated public bind (change 7). The route-B test needs
+            # no dashboard.
             - name: HERMES_DATABASE_URL
               valueFrom:
                 secretKeyRef:
@@ -220,17 +214,9 @@ spec:
             - name: http-dashboard
               containerPort: 9119
               protocol: TCP
-          readinessProbe:
-            tcpSocket:
-              port: http-dashboard
-            initialDelaySeconds: 20
-            periodSeconds: 10
-          livenessProbe:
-            tcpSocket:
-              port: http-dashboard
-            initialDelaySeconds: 60
-            periodSeconds: 30
-            failureThreshold: 5
+          # No probes: with the dashboard off nothing listens on 9119, so the
+          # production tcpSocket probes would crash-loop the scratch pods
+          # (change 7). The scratch pods run no Service; step 8 deletes them.
           resources:
             requests:
               cpu: 500m
