@@ -20,7 +20,7 @@ spec:
           effect: NoSchedule
       initContainers:
       - name: intel-gpu-initcontainer
-        image: intel/intel-gpu-initcontainer:0.37.1
+        image: intel/intel-gpu-initcontainer:0.37.3
         imagePullPolicy: Always
         securityContext:
           readOnlyRootFilesystem: true
