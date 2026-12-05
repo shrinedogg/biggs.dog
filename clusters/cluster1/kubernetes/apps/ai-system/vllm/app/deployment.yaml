@@ -88,12 +88,14 @@ spec:
             #     tensors (1.72 GB)
             #   - NO KV cache scales (hf_quant_config.json:
             #     kv_cache_quant_algo is null)
-            # vLLM keeps the n-gram table OFF the GPU. GPU-resident weights
-            # are therefore ~25.5 GB, ~12.7 GB per card at TP=2 (previous
-            # checkpoint: ~8.75 GiB per card). ESTIMATE, not measurement:
-            # the first-boot log is authoritative. WHERE the table lives
-            # is set by --engram-config below; the vLLM default is wrong
-            # for this node.
+            # vLLM keeps the n-gram table OFF the GPU (--engram-config
+            # below). MEASURED on the first boot, 2026-12-05 15:11Z
+            # (PR #951): "Model loading took 12.55 GiB memory and 450.21
+            # seconds" per TP worker, so 12.55 GiB on each card (the
+            # previous 27B dense checkpoint used ~8.75 GiB per card). 2 x
+            # 12.55 GiB = 25.1 GiB (~26.9 GB) measured, against ~25.5 GB
+            # (~23.7 GiB) from the checkpoint arithmetic: the log reads
+            # ~1.4 GB above the raw tensor bytes.
             # Quantization is AUTO-DETECTED from the checkpoint's
             # quantization_config (modelopt_fp4) -- do NOT pass
             # --quantization.
@@ -135,13 +137,18 @@ spec:
             # 2026-09 FP8 checkpoint did -- unlike the Minima checkpoint this
             # replaces (32 static scales). If output quality regresses,
             # remove the flag for BF16 KV at 2x the KV bytes.
-            # Derived from config.json, not measured: only the 10 QSA layers
-            # hold paged KV (2 KV heads x 256 head dim, K+V = 10.0 KiB per
-            # token in fp8) plus the FP8 indexer cache, so about 10-11.3 KiB
-            # per token and ~2.5-2.8 GiB per full 262,144-token sequence. The
-            # previous 27B dense checkpoint needed ~8.5 GiB. The 30 GDN
-            # layers keep a fixed-size recurrent state per sequence instead
-            # of KV that grows with context.
+            # MEASURED on the first boot (2026-12-05, PR #951): 14.96 GiB of
+            # KV cache per TP worker and 1,984,035 tokens in the pool, which
+            # is 15.8 KiB per token across BOTH TP workers (7.9 KiB per
+            # worker), i.e. 3.95 GiB per full 262,144-token sequence. The
+            # previous 27B dense checkpoint needed ~8.5 GiB.
+            # The arithmetic from config.json (10 QSA layers, 2 KV heads x
+            # 256 head dim, K+V in fp8, plus the indexer cache) gave 10-11.3
+            # KiB per token. The log line is the authoritative number. The
+            # 30 GDN layers keep a fixed-size recurrent state per sequence
+            # instead of KV that grows with context. vLLM set the block size
+            # to 2176 tokens ("to ensure that attention page size is >=
+            # mamba page size").
             - --kv-cache-dtype=fp8
             # Sparse-attention indexer K cache in FP8 (the upstream recipe
             # and RadixArk's serving command both set it).
@@ -165,11 +172,12 @@ spec:
             - '--engram-config={"disk_offload":true}'
             # 262144, unchanged. Qwen4's native window is 1,048,576; it is
             # NOT raised in this swap: the largest observed exa-agent session
-            # was ~164K tokens, and one 1M-token sequence would pin ~10-11
-            # GiB of KV. The upstream recipe's --max-model-len auto is not
-            # used because it derives the window from free VRAM at startup;
-            # the limit stays explicit. Raising it to 1048576 is a one-line
-            # follow-up once the first-boot KV numbers are measured. vLLM v1
+            # was ~164K tokens, and one 1M-token sequence would pin ~15.8
+            # GiB of KV (measured: 15.8 KiB per token, 53% of the pool). The
+            # upstream recipe's --max-model-len auto is not used because it
+            # derives the window from free VRAM at startup; the limit stays
+            # explicit. Raising it to 1048576 fits the measured pool (29.9
+            # GiB) and is a one-line follow-up, untested under load. vLLM v1
             # HARD-FAILS startup if the pool cannot hold one full
             # max-model-len sequence; if that happens, the EngineCore
             # ValueError in `kubectl logs --previous` states the measured
@@ -182,11 +190,12 @@ spec:
             # card also keeps min(DCGM_FI_DEV_FB_FREE) well under the
             # gpu-arbiter's 8000MiB gate while vLLM runs, so gaming pods
             # correctly wait for the arbiter to scale vLLM to 0.
-            # Re-read the startup log after the first boot:
-            #   "Available KV cache memory: N GiB" and
-            #   "GPU KV cache size: N tokens, Maximum concurrency for 262,144
-            #   tokens per request: N.NNx" are the authoritative numbers;
-            # rewrite the estimates in these comments to match.
+            # First boot, 2026-12-05 (PR #951), the authoritative numbers:
+            #   "Available KV cache memory: 14.96 GiB" (per TP worker)
+            #   "GPU KV cache size: 1,984,035 tokens, Maximum concurrency for
+            #   262,144 tokens per request: 7.57x"
+            #   "Graph capturing finished in 1 secs, took 0.28 GiB"
+            #   "0.94 GiB for peak activation"
             - --gpu-memory-utilization=0.92
             # Per-step token budget for (chunked) prefill + decode. 8192 handles
             # medium-length tool-context prompts in few prefill steps; short
@@ -197,9 +206,10 @@ spec:
             # /health for 3+ min and the pod restarted); 32-way on the 131K
             # window was stable; 8-way was forced by the 5.91GiB single-card
             # pool at 177184; 16-way served the 27B dense. Unchanged at 16
-            # for this swap: nothing is measured for the new model yet. Its
-            # KV cost per token is ~3x lower (above), so the same pool holds
-            # roughly 3x the tokens; raise only on measurement.
+            # for this swap. Measured: the pool holds 7.57 full-length 262K
+            # sequences, and KV per token is about 2x lower than for the 27B
+            # dense. The 64-way stall above was a prefill problem, not a KV
+            # problem, so raise this only on measurement under load.
             # Keep capture-size == max-num-seqs; a capture size larger than
             # the Mamba (GDN) cache lines trips "assert num_cache_lines >=
             # batch" at startup on hybrid GDN architectures.
@@ -219,10 +229,13 @@ spec:
             # tokens). Here all 31 MTP/NextN tensors are BF16 byte-for-byte,
             # and RadixArk reports an average accept length of 2.88 on GSM8K
             # and 2.42 on Terminal-Bench 2.1 -- measured by them, on a GB300
-            # with SGLang, not here. GATE: trust MTP on this cluster only
-            # after real traffic; compute acceptance from the pod-lifetime
-            # counters vllm:spec_decode_num_accepted_tokens_total over
-            # num_draft_tokens. Near-zero acceptance means the draft is dead:
+            # with SGLang, not here. MEASURED here on 2026-12-05, in the
+            # first 20 minutes of agent traffic after PR #951: 51.0% of
+            # draft tokens accepted (63,397 of 124,320), which is 1.53
+            # accepted tokens per step, or 2.53 tokens per step against
+            # 1.0 for plain decode. That passes the gate, so MTP stays on.
+            # The gain in tokens/s is not measured (no run without the
+            # flag). Near-zero acceptance would mean the draft is dead:
             # remove this flag, do not raise the draft count.
             # index_share_for_mtp_iteration lets the draft reuse the target
             # step's sparse-attention index (recipe default).
@@ -312,6 +325,12 @@ spec:
               # each TP worker held ~15.8 GiB that the driver charges to this
               # cgroup, and the node has 64GB. Read
               # lastState.terminated.reason and the boot log instead.
+              # MEASURED 2026-12-05, ~20 min into service (PR #951):
+              # anon 8.61 GiB + kernel 0.13 GiB = 8.7 GiB unreclaimable,
+              # file cache 27.25 GiB, enough for the 19.07 GiB table.
+              # memory.current reads AT the limit because the cache
+              # fills it; that is not a warning sign. Read memory.stat
+              # (anon, file) for the real headroom: about 27 GiB here.
               memory: 36Gi
           startupProbe:
             httpGet:
