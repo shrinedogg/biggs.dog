@@ -115,18 +115,23 @@ spec:
             # terminates at the internal-biggs-dog gateway.
             - name: HISTER__SERVER__ADDRESS
               value: 0.0.0.0:4433
-            # The app reads HISTER_PORT as a plain port number (config.go
-            # normalize: server.address = JoinHostPort(host, HISTER_PORT)).
-            # But the kubelet ALSO auto-injects the legacy k8s Service env
-            # var HISTER_PORT into every pod in this namespace for the
-            # 'nogon' Service, valued "tcp://<clusterIP>:4433" (Service
-            # env-var discovery). With that address-shaped value the app
-            # builds listen address "0.0.0.0:tcp://10.106.13.208:4433" and
-            # net.Listen fails with "too many colons in address" — the pod
-            # crash-loops. Defining HISTER_PORT explicitly suppresses the
+            # The app reads the PORT override as a plain port number
+            # (config.go: server.address = JoinHostPort(host, envPort), where
+            # envPort comes from NOGON_PORT, falling back to HISTER_PORT).
+            # But the kubelet ALSO auto-injects the k8s Service env var for
+            # the 'nogon' Service into every pod in this namespace, valued
+            # "tcp://<clusterIP>:4433" (Service env-var discovery). The
+            # Nogon release reads NOGON_PORT first, and a present NOGON_PORT
+            # suppresses the legacy HISTER_PORT. With that address-shaped
+            # value the app builds listen address
+            # "0.0.0.0:tcp://10.106.13.208:4433" and config validation fails
+            # with "server.address: use a TCP host:port address" — the pod
+            # crash-loops. Defining NOGON_PORT explicitly suppresses the
             # generated var (the spec value wins) and hands the app the
             # plain number it expects. Same bug class as centrifugo's
             # CENTRIFUGO_PORT and morphos' MORPHOS_PORT collisions.
+            - name: NOGON_PORT
+              value: "4433"
             - name: HISTER_PORT
               value: "4433"
             # Required when listening on all interfaces (overrides the
