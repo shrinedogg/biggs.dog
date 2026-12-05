@@ -35,8 +35,8 @@ spec:
   cluster:
     name: cnpg-hister
   extensions:
-    # HNSW-indexed 1024-dim embeddings (bge-m3) for Hister semantic search.
-    # Hister's app startup falls back (with a WARN, not a fatal) if the
+    # HNSW-indexed 1024-dim embeddings (bge-m3) for Nogon semantic search.
+    # Nogon's app startup falls back (with a WARN, not a fatal) if the
     # extension is missing because its own CREATE EXTENSION runs as the
     # non-superuser 'hister' role (42501); this CR removes that failure.
     - name: vector

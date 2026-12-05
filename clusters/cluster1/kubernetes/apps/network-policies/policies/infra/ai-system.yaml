@@ -583,17 +583,17 @@ spec:
             - port: "443"
               protocol: TCP
 ---
-# Hister (hister ns) dials the Infinity embedding service for opt-in
+# Nogon (nogon ns) dials the Infinity embedding service for opt-in
 # semantic search (the local vLLM serves chat only, not embeddings).
 # Cross-namespace ClusterIP precedent (allow-ingress-from-kritika,
 # allow-ingress-from-mindwtr-cloud): forward request into the embeddings
-# pod is granted here; the client side is the hister CNP set
-# (policies/apps/hister.yaml: allow-egress-to-embeddings + the
+# pod is granted here; the client side is the nogon CNP set
+# (policies/apps/nogon.yaml: allow-egress-to-embeddings + the
 # allow-ingress-from-embeddings return-path grant).
 apiVersion: cilium.io/v2
 kind: CiliumNetworkPolicy
 metadata:
-  name: allow-ingress-from-hister
+  name: allow-ingress-from-nogon
   namespace: ai-system
 spec:
   endpointSelector:
@@ -602,29 +602,29 @@ spec:
   ingress:
     - fromEndpoints:
         - matchLabels:
-            k8s:io.kubernetes.pod.namespace: hister
-            app.kubernetes.io/name: hister
+            k8s:io.kubernetes.pod.namespace: nogon
+            app.kubernetes.io/name: nogon
       toPorts:
         - ports:
             - port: "7997"
               protocol: TCP
 ---
-# Hister (hister ns) MCP endpoint: the kagent controller reconciles the
-# hister-mcp RemoteMCPServer (url
-# http://hister.hister.svc.cluster.local:4433/mcp) and dials it for
+# Nogon (nogon ns) MCP endpoint: the kagent controller reconciles the
+# nogon-mcp RemoteMCPServer (url
+# http://nogon.nogon.svc.cluster.local:4433/mcp) and dials it for
 # initialize + tools/list (the Accepted gate). Cross-namespace ClusterIP
 # precedent (allow-ingress-from-mindwtr-cloud): the forward request into the
-# hister pods is granted here, scoped to the kagent controller pods (the
-# only pod that dials the MCP endpoint); the hister-side forward grant is
-# allow-ingress-from-kagent in policies/apps/hister.yaml. The hister
+# nogon pods is granted here, scoped to the kagent controller pods (the
+# only pod that dials the MCP endpoint); the nogon-side forward grant is
+# allow-ingress-from-kagent in policies/apps/nogon.yaml. The nogon
 # Service VIP reverse-NATs SYN,ACK, so the return path must be allowed as
 # ingress here too (no toPorts), or the dial is dropped after the first
-# round-trip. NOTE: named allow-ingress-from-hister-MCP because the file
-# already has an allow-ingress-from-hister (the hister->embeddings grant).
+# round-trip. NOTE: named allow-ingress-from-nogon-MCP because the file
+# already has an allow-ingress-from-nogon (the nogon->embeddings grant).
 apiVersion: cilium.io/v2
 kind: CiliumNetworkPolicy
 metadata:
-  name: allow-egress-to-hister
+  name: allow-egress-to-nogon
   namespace: ai-system
 spec:
   endpointSelector:
@@ -634,26 +634,26 @@ spec:
   egress:
     - toEndpoints:
         - matchLabels:
-            k8s:io.kubernetes.pod.namespace: hister
-            app.kubernetes.io/name: hister
+            k8s:io.kubernetes.pod.namespace: nogon
+            app.kubernetes.io/name: nogon
       toPorts:
         - ports:
             - port: "4433"
               protocol: TCP
 ---
-# Return path for the MCP dial (see allow-egress-to-hister above).
+# Return path for the MCP dial (see allow-egress-to-nogon above).
 apiVersion: cilium.io/v2
 kind: CiliumNetworkPolicy
 metadata:
-  name: allow-ingress-from-hister-mcp
+  name: allow-ingress-from-nogon-mcp
   namespace: ai-system
 spec:
   endpointSelector: {}
   ingress:
     - fromEndpoints:
         - matchLabels:
-            k8s:io.kubernetes.pod.namespace: hister
-            app.kubernetes.io/name: hister
+            k8s:io.kubernetes.pod.namespace: nogon
+            app.kubernetes.io/name: nogon
 ---
 # flux-schema-mcp fetches the hosted Flux Schema Catalog (index + schema
 # objects its CATALOG_DIR mount lacks) over HTTPS from CATALOG_ORIGIN
@@ -680,8 +680,8 @@ spec:
 ---
 # hermes dials the in-cluster flux-schema-mcp streamable-HTTP endpoint (its
 # mcp_servers entry points at http://flux-schema-mcp.ai-system:8080/mcp).
-# Cross-namespace ClusterIP precedent (allow-egress-to-hister +
-# allow-ingress-from-hister-mcp above): the Service VIP reverse-NATs the
+# Cross-namespace ClusterIP precedent (allow-egress-to-nogon +
+# allow-ingress-from-nogon-mcp above): the Service VIP reverse-NATs the
 # reply, so the return path must be allowed as ingress here too, or the dial
 # is dropped after the first round-trip. The hermes-side half lives in
 # hermes.yaml (allow-egress-to-flux-schema-mcp +

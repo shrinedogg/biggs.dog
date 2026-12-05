@@ -114,7 +114,7 @@ Both clusters run **Cilium** as the CNI (replaces kube-proxy) and **Gateway API*
 
 ### Database and Caching
 
-- **CNPG** - PostgreSQL operator managing in-cluster Postgres clusters (used by Pocket ID, kagent, hister, and others; PG18 minimal Trixie image catalog).
+- **CNPG** - PostgreSQL operator managing in-cluster Postgres clusters (used by Pocket ID, kagent, nogon, and others; PG18 minimal Trixie image catalog).
 - **Barman Cloud** - CNPG plugin for backup/recovery to object storage.
 - **Dragonfly** - Redis-compatible in-memory store (used by OAuth2 Proxy for session storage and other services).
 
@@ -272,7 +272,7 @@ All 13 agents are `kind: Agent` CRs (`api.kagent.dev/v1alpha3`) running on the s
 - `cilium-policy-agent` - Cilium policy authoring (static, `clusters/cluster1/kubernetes/apps/ai-system/kagent/cilium-agents/`; carries generic `k8s_*` tools).
 - `codebase-agent` - Structural code intelligence over indexed repos (custom, `clusters/cluster1/kubernetes/apps/ai-system/codebase-memory-mcp/`).
 - `mindwtr-agent` - Mindwtr task management (custom, `clusters/cluster1/kubernetes/apps/ai-system/mindwtr-mcp/`).
-- `hister-agent` - personal-history search over the pages you visit and the files you keep, served by the `hister` app (custom, `clusters/cluster1/kubernetes/apps/ai-system/hister-mcp/`).
+- `nogon-agent` - personal-history search over the pages you visit and the files you keep, served by the `nogon` app (custom, `clusters/cluster1/kubernetes/apps/ai-system/nogon-mcp/`).
 
 **Cluster-ops agents** (`clusters/cluster1/kubernetes/apps/ai-system/kagent/substrate-agents/`, gVisor-sandboxed via the substrate `WorkerPool`):
 - `k8s-agent` - general Kubernetes inspection/troubleshooting.
@@ -335,7 +335,7 @@ kagent is configured with vectorized memory backed by CNPG Postgres + pgvector, 
 - **Exa MCP** (`exa-agent`) - Web search, code discovery, company research.
 - **codebase-memory-mcp** (`codebase-agent`) - code intelligence over indexed repos (tree-sitter -> SQLite knowledge graph + bundled semantic search; 15 tools). Wrapped in `mcp-proxy` bridge with git-sync native sidecar.
 - **mindwtr-mcp** (`mindwtr-agent`) - GTD task management against the Mindwtr SQLite database.
-- **Hister MCP** (`hister-agent`) - personal-history search against the Hister index (pages you visited + files you keep, via the `hister` app's access-token-gated MCP endpoint).
+- **Nogon MCP** (`nogon-agent`) - personal-history search against the Nogon index (pages you visited + files you keep, via the `nogon` app's access-token-gated MCP endpoint).
 - **Grafana MCP** (`observability-agent`) - the `grafana-mcp` static app (dashboards, metrics, on-call) backing the `RemoteMCPServer`; restored as a static app after the 1.0-line kagent chart dropped the grafana-mcp subchart (PR #888), token from the `kagent-grafana-mcp-token` ExternalSecret.
 - **Kubernetes API** (all agents) - native k8s API via controller-runtime client.
 

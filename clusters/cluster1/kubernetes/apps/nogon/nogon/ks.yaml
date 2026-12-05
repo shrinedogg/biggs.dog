@@ -2,7 +2,7 @@
 apiVersion: kustomize.toolkit.fluxcd.io/v1
 kind: Kustomization
 metadata:
-  name: &app hister
+  name: &app nogon
   namespace: flux-system
 spec:
   dependsOn:
@@ -13,7 +13,7 @@ spec:
   commonMetadata:
     labels:
       app.kubernetes.io/name: *app
-  path: ./clusters/cluster1/kubernetes/apps/hister/hister/app
+  path: ./clusters/cluster1/kubernetes/apps/nogon/nogon/app
   prune: false
   sourceRef:
     kind: GitRepository
