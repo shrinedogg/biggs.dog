@@ -1,0 +1,31 @@
+# Declarative pgvector management for the nogon database (CNPG Database CRD,
+# CNPG 1.29 API). Mirrors hister-database.yaml for the migration target
+# cluster cnpg-nogon: the operator runs CREATE EXTENSION / DROP EXTENSION /
+# ALTER EXTENSION as the postgres superuser on the primary, so the non-superuser
+# app role ('hister') is never the reason an extension is missing.
+#
+# This ensures the vector extension exists in the "nogon" database of
+# cnpg-nogon, so the pg_dump/pg_restore data copy from cnpg-hister lands on a
+# database whose vector(1024) type + HNSW index machinery is already present.
+# (The dump itself also carries CREATE EXTENSION vector; restoring into a
+# database where the CR has already applied it makes that one statement report
+# "already exists" and pg_restore continues - expected and harmless.)
+apiVersion: postgresql.cnpg.io/v1
+kind: Database
+metadata:
+  name: nogon-database
+  namespace: cnpg-system
+  labels:
+    app.kubernetes.io/name: nogon
+spec:
+  # Bootstrap database of cnpg-nogon (cnpg-nogon.yaml initdb: database 'nogon',
+  # owner 'hister'). The operator no-ops the CREATE DATABASE (it already exists
+  # with the same owner) and manages only the extension listed below.
+  name: nogon
+  owner: hister
+  cluster:
+    name: cnpg-nogon
+  extensions:
+    # HNSW-indexed 1024-dim embeddings (bge-m3) for Nogon semantic search.
+    - name: vector
+      ensure: present

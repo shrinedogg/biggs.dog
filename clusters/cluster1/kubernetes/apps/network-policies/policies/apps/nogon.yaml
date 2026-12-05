@@ -173,6 +173,12 @@ spec:
         - matchLabels:
             k8s:io.kubernetes.pod.namespace: cnpg-system
             cnpg.io/cluster: cnpg-hister
+        # Migration window: cnpg-nogon is the new target cluster. Both are
+        # allowed so a rollback only reverts the DSN, not this policy;
+        # cnpg-hister is dropped here at decommission.
+        - matchLabels:
+            k8s:io.kubernetes.pod.namespace: cnpg-system
+            cnpg.io/cluster: cnpg-nogon
       toPorts:
         - ports:
             - port: "5432"
@@ -196,6 +202,9 @@ spec:
         - matchLabels:
             k8s:io.kubernetes.pod.namespace: cnpg-system
             cnpg.io/cluster: cnpg-hister
+        - matchLabels:
+            k8s:io.kubernetes.pod.namespace: cnpg-system
+            cnpg.io/cluster: cnpg-nogon
 ---
 # PocketID OIDC sign-in: nogon's generic "oidc" OAuth provider dials the
 # public IdP FQDN https://id.biggs.dog for discovery
