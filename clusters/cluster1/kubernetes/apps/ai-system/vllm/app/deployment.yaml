@@ -88,12 +88,12 @@ spec:
             #     tensors (1.72 GB)
             #   - NO KV cache scales (hf_quant_config.json:
             #     kv_cache_quant_algo is null)
-            # vLLM keeps the n-gram table OFF the GPU by default
-            # (--engram-config.cpu_offload=true: pinned host RAM, sharded
-            # over the TP ranks, ~9.5 GiB per rank here). GPU-resident
-            # weights are therefore ~25.5 GB, ~12.7 GB per card at TP=2
-            # (previous checkpoint: ~8.75 GiB per card). ESTIMATE, not
-            # measurement: the first-boot log is authoritative.
+            # vLLM keeps the n-gram table OFF the GPU. GPU-resident weights
+            # are therefore ~25.5 GB, ~12.7 GB per card at TP=2 (previous
+            # checkpoint: ~8.75 GiB per card). ESTIMATE, not measurement:
+            # the first-boot log is authoritative. WHERE the table lives
+            # is set by --engram-config below; the vLLM default is wrong
+            # for this node.
             # Quantization is AUTO-DETECTED from the checkpoint's
             # quantization_config (modelopt_fp4) -- do NOT pass
             # --quantization.
@@ -146,6 +146,23 @@ spec:
             # Sparse-attention indexer K cache in FP8 (the upstream recipe
             # and RadixArk's serving command both set it).
             - --attention-config.indexer_kv_dtype=fp8
+            # Keep the 20.48 GB n-gram (PLE) table in the checkpoint files
+            # on the PVC and read each step's rows from there (recently
+            # read rows sit in the OS page cache, which the kernel can
+            # reclaim). NOT the vLLM default (cpu_offload=true), which puts
+            # the table in PINNED host memory: since NVIDIA driver 615.71.09
+            # the driver charges pinned host memory to the pod cgroup and
+            # reports it as shmem-rss (kernel-open/nvidia/nv-vm.c:
+            # __GFP_ACCOUNT on kernel >= 5.14 plus MM_SHMEMPAGES accounting;
+            # both absent in 610.57.04). nv-01 runs a 615 driver, so the
+            # default counted against the memory limit: the first boot on
+            # 2026-12-05 was OOM-killed at 36Gi with each TP worker at
+            # ~15.8 GiB shmem-rss and the table not fully loaded (PR #949,
+            # reverted by #950). The machine has 64 GB, so a larger limit is
+            # not the fix. Measured by vLLM on other hardware (vLLM PR
+            # #59958): decode within 3.5%, time to first token about +11%.
+            # Not measured here.
+            - '--engram-config={"disk_offload":true}'
             # 262144, unchanged. Qwen4's native window is 1,048,576; it is
             # NOT raised in this swap: the largest observed exa-agent session
             # was ~164K tokens, and one 1M-token sequence would pin ~10-11
@@ -286,15 +303,15 @@ spec:
               # (the default); setting it true rejects this pod. A gpu:8
               # request also works but starves every other GPU pod.
               nvidia.com/gpu: 5
-              # Two TP worker processes, the safetensors load (page cache is
-              # charged to the cgroup during the mmap read), and -- new with
-              # this model -- the host-offloaded PLE n-gram table: 19.07 GiB
-              # of pinned host RAM (FP8, ~9.5 GiB per TP rank), which counts
-              # against this limit and cannot be reclaimed. 36Gi leaves
-              # ~17 GiB for the workers, NCCL shared memory and page cache;
-              # unchanged from the 27B dense config. If the pod comes up
-              # OOMKilled, check lastState.terminated.reason and raise this
-              # (node has 64GB) before touching anything else.
+              # Two TP worker processes plus the safetensors load (page cache
+              # is charged to the cgroup during the mmap read; the kernel
+              # reclaims it under pressure). The PLE n-gram table is NOT in
+              # host memory (--engram-config disk_offload above), so 36Gi is
+              # unchanged from the 27B dense config. Do not fix an OOMKilled
+              # pod by raising this limit: with the default pinned-host table
+              # each TP worker held ~15.8 GiB that the driver charges to this
+              # cgroup, and the node has 64GB. Read
+              # lastState.terminated.reason and the boot log instead.
               memory: 36Gi
           startupProbe:
             httpGet:
