@@ -137,8 +137,9 @@ spec:
             # remove the flag for BF16 KV at 2x the KV bytes.
             # MEASURED on the first boot (2026-12-05, PR #951): 14.96 GiB of
             # KV cache per TP worker and 1,984,035 tokens in the pool, which
-            # is 15.8 KiB per token and 3.95 GiB per full 262,144-token
-            # sequence. The previous 27B dense checkpoint needed ~8.5 GiB.
+            # is 15.8 KiB per token across BOTH TP workers (7.9 KiB per
+            # worker), i.e. 3.95 GiB per full 262,144-token sequence. The
+            # previous 27B dense checkpoint needed ~8.5 GiB.
             # The arithmetic from config.json (10 QSA layers, 2 KV heads x
             # 256 head dim, K+V in fp8, plus the indexer cache) gave 10-11.3
             # KiB per token. The log line is the authoritative number. The
