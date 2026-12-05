@@ -44,7 +44,7 @@ Getting the GPU-accelerated game streaming stack working end-to-end required for
 Hosted on an **ASRock X870E Taichi Lite** motherboard (PCIe 5.0 x8/x8 bifurcation, wide 4-pitch / 81 mm slot spacing, no M.2 lane-sharing conflict) in a **Lian Li O11D EVO XL** chassis with a 1600W PSU.
 
 The GPU Operator configures 4x time-slicing per physical GPU, providing **8 total schedulable `nvidia.com/gpu` replicas** across the node:
-1. Five held by vLLM: the CDI device plugin ignores a pod-level `NVIDIA_VISIBLE_DEVICES=all`, so vLLM requests 5 replicas to pigeonhole across both cards (4 per card) for tensor-parallel 2 (~8.75 GiB NVFP4 weights per card plus an estimated ~15.5 GiB fp8 KV pool per card, ~31 GiB total at 0.92 util).
+1. Five held by vLLM: the CDI device plugin ignores a pod-level `NVIDIA_VISIBLE_DEVICES=all`, so vLLM requests 5 replicas to pigeonhole across both cards (4 per card) for tensor-parallel 2 (~12.7 GB of weights per card for Qwen4-35B-A3B-NVFP4, whose 19.07 GiB n-gram table stays in the checkpoint files on disk; the fp8 KV pool estimate is to be rewritten from the first-boot log).
 2. Two replicas for an active Dreamcast gaming session (one for the Wolf sidecar, one for the game container).
 
 The `nvidia-gpu-tuning` DaemonSet that previously held one replica and applied `-pm 1 -lgc 0,2600 -pl 550` has been removed; the GPUs now run at stock settings (3105 MHz max boost, 600 W TDP) and all 8 time-sliced replicas are available to workloads.
@@ -213,29 +213,31 @@ The `ai-system` namespace runs a fully local, GPU-accelerated agentic-ops stack.
 
 ### vLLM Deployment
 
-- **Model**: [`minima-ai/mnma_qwen3.8_27b_nvfp4`](https://huggingface.co/minima-ai/mnma_qwen3.8_27b_nvfp4) (served as `qwen 3.8 - local`) - the Minima NVFP4 W4A4 post-training quant of the **27B dense** Gated-DeltaNet / gated-attention hybrid (only 16 of 64 layers keep paged KV): all 496 linear layers at NVFP4 (group 16, FP8 scales) plus calibrated static FP8 KV scales, single `model.safetensors` ~17.5 GiB incl. the MTP draft head, ~8.75 GiB weights per card (vs ~14.4 GiB for the previous FP8 checkpoint). **Full native 262K context** served (`--max-model-len=262144`).
-- **Image**: `docker.io/vllm/vllm-openai` (untagged = CUDA 13.0 build for Blackwell GPU support on RTX 5090; the current untagged build dropped the `-cu129` CUDA 12.9 variants entirely; the tag is renovate-tracked).
-- **GPU**: Tensor-parallel 2 across BOTH of `nv-01`'s RTX 5090s (~8.75 GiB NVFP4 weights per card, estimated ~15.5 GiB fp8 KV pool per card, ~31 GiB total at 0.92 util, up from ~20 GiB under the FP8 checkpoint). The CDI device plugin injects only the allocated card and ignores a pod-level `NVIDIA_VISIBLE_DEVICES=all`, so the pod requests 5 of the 8 time-sliced `nvidia.com/gpu` replicas to pigeonhole across both cards (verified 2026-09-09 with throwaway pods).
+- **Model**: [`RadixArk/Qwen4-35B-A3B-NVFP4`](https://huggingface.co/RadixArk/Qwen4-35B-A3B-NVFP4) (served as `qwen 3.8 - local`) - a third-party NVIDIA Model Optimizer quant of the **Qwen4-35B-A3B MoE** (`Qwen4MoeForConditionalGeneration`, ~3B active per token: 40 layers, 30 Gated DeltaNet + 10 Qwen Sparse Attention, 256 routed experts per layer top-8). Routed experts at NVFP4 W4A4 (group 16), the 20B n-gram (PLE) table at FP8, everything else BF16 byte-for-byte. 11 safetensors shards, 46.9 GB (43.64 GiB); ~25.5 GB of weights stay on the GPUs and the 19.07 GiB n-gram table stays in the checkpoint files on the PVC (`--engram-config '{"disk_offload": true}'`). No KV cache scales ship with this checkpoint. Native window 1,048,576 tokens; **262K context** served (`--max-model-len=262144`).
+- **Image**: `docker.io/vllm/vllm-openai:qwen4`, digest-pinned in the manifest. It is an UNRELEASED Qwen4 build (CUDA 13.2, built 2026-12-03 from a vLLM commit that is not published upstream): as of 2026-12-05 no numbered vLLM release (latest `v0.34.0`) can serve `Qwen4MoeForConditionalGeneration` or parse its tool calls. Renovate cannot bump a non-release tag; move to the first numbered release that ships Qwen4 support.
+- **GPU**: Tensor-parallel 2 across BOTH of `nv-01`'s RTX 5090s: ~25.5 GB of GPU-resident weights, ~12.7 GB per card; the n-gram table is read from disk. The weights do not fit one card, so TP=2 is required, not just for KV. The CDI device plugin injects only the allocated card and ignores a pod-level `NVIDIA_VISIBLE_DEVICES=all`, so the pod requests 5 of the 8 time-sliced `nvidia.com/gpu` replicas to pigeonhole across both cards (verified 2026-09-09 with throwaway pods).
 - **Scaling**: Idle = 1 replica; gaming session = 0 replicas (managed by `gpu-arbiter-operator`).
 - **API**: OpenAI-compatible (`/v1/chat/completions`, etc.) at `http://vllm.ai-system.svc:8000`.
 - **Benchmark**: the vLLM endpoint is benchmarked from `cluster0` by the NVIDIA AIPerf operator — an `AIPerfJob` CR in the `aiperf` namespace drives a JobSet (controller + worker pods) against `https://vllm.biggs.dog/v1` (internal gateway VIP `192.168.6.15`), model `qwen 3.8 - local`, concurrency capped at the `--max-num-seqs` 16. The operator (`aiperf-system`) and JobSet (`jobset-system`) live on `cluster0`; GitOps in `clusters/cluster0/kubernetes/apps/{aiperf-operator,jobset,aiperf}`.
 
 ### vLLM Configuration and Performance
 
-**Context cap rationale**: The model's native max is 262K and it is now served at the full window (`--max-model-len=262144`). The KV fit is an ESTIMATE (~8.5 GiB fp8 KV per max-length sequence against an estimated ~31 GiB aggregate pool at 0.92 util across both cards, ~3.5 full-length sessions at once - up from ~2.4 under the FP8 checkpoint), not a measurement: vLLM v1 hard-fails startup if the pool cannot hold one full sequence, and the EngineCore `ValueError` in `kubectl logs -n ai-system <pod> --previous` then states the measured ceiling. The Gated-DeltaNet hybrid keeps most layers' KV bounded, ensuring long-context prompts remain performant.
+**Context cap rationale**: Qwen4-35B-A3B's native max is 1,048,576 and it is served at 262,144, the same window as before. The cap is kept because the largest observed `exa-agent` session was ~164K tokens and one 1M-token sequence would pin ~10-11 GiB of KV. The KV fit is an ESTIMATE, not a measurement: derived from `config.json`, only the 10 sparse-attention layers hold paged KV (2 KV heads x 256 head dim), about 10-11.3 KiB per token in fp8, ~2.5-2.8 GiB per full 262K sequence versus ~8.5 GiB for the previous 27B dense. vLLM v1 hard-fails startup if the pool cannot hold one full sequence; the EngineCore `ValueError` in `kubectl logs -n ai-system <pod> --previous` then states the measured ceiling. Raising the window to 1M is a follow-up once the first-boot numbers are read.
 
 **Configuration details** (from `clusters/cluster1/kubernetes/apps/ai-system/vllm/app/deployment.yaml`):
 - **`--max-model-len 262144` (262K)** - the full native window, headroom over the largest observed `exa-agent` session (~164K tokens).
 - **`--tensor-parallel-size 2`** - splits the model across both 5090s; PCIe-only (no NVLink, no GeForce P2P), so the allreduce rides host memory via NCCL.
-- **`--max-num-seqs 16` / `--max-cudagraph-capture-size 16`** - concurrency cap sized for ~2.5 full-length sessions plus short-prompt bursts.
+- **`--max-num-seqs 16` / `--max-cudagraph-capture-size 16`** - concurrency cap, unchanged from the 27B dense config; not yet measured for this model. The two must stay equal on hybrid Gated-DeltaNet architectures.
 - **`--gpu-memory-utilization 0.92`** - ~3 GB free per card; deliberately below the old single-card 0.96 ceiling (0.97 contributed to a node lockup when embeddings also ran on GPU).
 - **`--max-num-batched-tokens 8192`** - reduces prefill scheduling rounds for medium tool prompts.
 - **`--kv-cache-dtype fp8`**.
-- **MTP speculative decoding** - removed 2026-11-15 (measured 0.009% acceptance on the NVFP4 checkpoint; see the REMOVED note in `deployment.yaml`). The draft head still ships in the checkpoint; re-enable `--speculative-config` only with a checkpoint whose MTP head is healthy.
-- **Quantization**: auto-detected NVFP4 (compressed-tensors, nvfp4-pack-quantized) from the checkpoint's `quantization_config`; no `--quantization` flag is passed.
-- **Tool-call parser**: `--tool-call-parser qwen3_coder` + `--reasoning-parser qwen3` (with `--enable-auto-tool-choice`), paired with the model's built-in chat template.
-- **`--language-model-only`** - skips the vision encoder on this checkpoint, preserving VRAM for KV cache.
-- `--enable-prefix-caching`, `--trust-remote-code`.
+- **MTP speculative decoding** - re-enabled 2026-12 with this checkpoint (3 draft tokens, per the upstream recipe): its 31 MTP tensors are BF16, unlike the 4-bit draft head that accepted 0.009% on the previous checkpoint. Trust it only after acceptance is measured on this cluster from `vllm:spec_decode_num_accepted_tokens_total` over `num_draft_tokens`; near-zero acceptance means remove the flag.
+- **Quantization**: auto-detected NVFP4 (modelopt, experts only) from the checkpoint's `quantization_config`; no `--quantization` flag is passed.
+- **Tool-call parser**: `--tool-call-parser qwen4` + `--reasoning-parser qwen4` (with `--enable-auto-tool-choice`), rendered by the model repo's native Qwen4 chat encoder.
+- **`--language-model-only`** - skips the vision encoder (this model is natively multimodal), preserving VRAM for KV cache.
+- `--enable-prefix-caching`; `--trust-remote-code` is load-bearing here: it loads the model repo's Qwen4 tokenizer code.
+- **`--engram-config '{"disk_offload": true}'`** - the n-gram (PLE) table stays in the checkpoint files. The vLLM default keeps it in pinned host memory, which the NVIDIA driver charges to the pod memory limit since 615.71.09; the first boot without this option was OOM-killed at the 36Gi pod limit on 2026-12-05 (PR #949, reverted by #950).
+- **`--kv-cache-dtype fp8`**, `--attention-config.indexer_kv_dtype fp8`, `--disable-flashinfer-autotune` (startup speed). The upstream recipe's `--kv-cache-dtype nvfp4` is not usable on RTX 5090 (sm_120): vLLM rejects NVFP4 KV outside compute-capability majors 8, 9 and 10.
 
 **Model right-sizing (history)**:
 1. `NeuralNet-Hub/Qwen3.6-27B-NVFP4` (suboptimal `llm-compressor` quant validated only on 48 GB card; util pinned near 0.984, 65K context max, OOM / cache block starvation).
@@ -245,7 +247,8 @@ The `ai-system` namespace runs a fully local, GPU-accelerated agentic-ops stack.
 5. `unsloth/Qwen3.6-27B-NVFP4` (dense quant with BF16 vision/embeddings, ~23 GiB resident, 177184 ceiling with 5.71 GiB KV).
 6. `unsloth/Qwen3.8-27B-NVFP4` (Unsloth Dynamic V3.0, ~19.9 GB disk / ~18 GiB resident on one card, Gated-DeltaNet hybrid attention with only 16 of 64 layers keeping paged KV, 173K context at util 0.96 and 8-way concurrency; weights stay cached on the PVC as the single-card fallback).
 7. `Qwen/Qwen3.8-27B-FP8` (previous: official W8A8 FP8, tensor-parallel 2 across both 5090s, full 262K window, 16-way, util 0.92, MTP-2).
-8. `minima-ai/mnma_qwen3.8_27b_nvfp4` (current: Minima NVFP4 W4A4 post-training quant, ~17.5 GiB single safetensors, ~8.75 GiB weights per card, estimated ~31 GiB aggregate fp8 KV pool, ~3.5 concurrent full-length 262K sessions). The old FP8 weights stay cached on the PVC as the single-card fallback.
+8. `minima-ai/mnma_qwen3.8_27b_nvfp4` (2026-11-08 to 2026-12: Minima NVFP4 W4A4 post-training quant of the 27B dense, ~17.5 GiB single safetensors, ~8.75 GiB weights per card, estimated ~31 GiB aggregate fp8 KV pool).
+9. `RadixArk/Qwen4-35B-A3B-NVFP4` (current: Qwen4 MoE, 46.9 GB in 11 shards, ~25.5 GB on GPU and the n-gram table read from disk, full 262K window, 16-way, util 0.92, MTP-3). The older weights stay cached on the PVC for rollback.
 
 ### Embeddings Service
 
