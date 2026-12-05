@@ -139,13 +139,13 @@ spec:
             # KV cache per TP worker and 1,984,035 tokens in the pool, which
             # is 15.8 KiB per token and 3.95 GiB per full 262,144-token
             # sequence. The previous 27B dense checkpoint needed ~8.5 GiB.
-            # The arithmetic from config.json (10 QSA layers, 2 KV heads x 256
-            # head dim, K+V in fp8, plus the indexer cache) gave 10-11.3 KiB
-            # per token. The log line is the authoritative number. The 30 GDN
-            # layers keep a fixed-size recurrent state per sequence instead
-            # of KV that grows with context. vLLM set the block size to 2176
-            # tokens ("to ensure that attention page size is >= mamba page
-            # size").
+            # The arithmetic from config.json (10 QSA layers, 2 KV heads x
+            # 256 head dim, K+V in fp8, plus the indexer cache) gave 10-11.3
+            # KiB per token. The log line is the authoritative number. The
+            # 30 GDN layers keep a fixed-size recurrent state per sequence
+            # instead of KV that grows with context. vLLM set the block size
+            # to 2176 tokens ("to ensure that attention page size is >=
+            # mamba page size").
             - --kv-cache-dtype=fp8
             # Sparse-attention indexer K cache in FP8 (the upstream recipe
             # and RadixArk's serving command both set it).
