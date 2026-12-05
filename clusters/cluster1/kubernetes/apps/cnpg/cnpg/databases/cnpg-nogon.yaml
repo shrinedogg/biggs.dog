@@ -1,0 +1,63 @@
+# Migration target for the Nogon app's Postgres, replacing cnpg-hister.
+# The cnpg-databases Kustomization auto-discovers this dir (no
+# kustomization.yaml here) and runs with prune: true. Mirrors cnpg-hister.yaml:
+# 3 instances on the host-path class, minimal trixie operand + pg18 from the
+# official CNPG 1.29 catalog, pgvector available by name.
+#
+# Data migration: the contents of cnpg-hister's "hister" database (~111 MiB,
+# an embeddings table of ~6.9k vector(1024) rows + the app schema) are copied
+# to this cluster's "nogon" database with pg_dump/pg_restore while the Nogon
+# app is quiesced, for a consistent copy. cnpg-hister is removed from Git ONLY
+# after cnpg-nogon is verified serving: prune: true would otherwise delete the
+# live cluster and its host-path PVCs (there are no snapshots and no backups
+# of cnpg-hister, so the data lives only on those PVCs).
+#
+# The owner role stays "hister" on purpose. The bootstrap credential
+# (hister-user-password, username=hister) and the migrated data's object
+# ownership are both tied to that role, so reusing it keeps the restore clean
+# (ownership commands succeed, no remap) and avoids minting a second
+# credential mid-migration. The DATABASE is renamed to "nogon"; renaming the
+# ROLE to "nogon" is a deferred, low-risk follow-up (ALTER ROLE ... RENAME TO
+# + a credential/DSN update) once the data is safely here.
+apiVersion: postgresql.cnpg.io/v1
+kind: Cluster
+metadata:
+  name: cnpg-nogon
+  namespace: cnpg-system
+spec:
+  failoverDelay: 60
+  # Match cnpg-hister: the operator-default 1h startDelay kept the demoted
+  # primary out of the cluster after the 2026-11-24 OOMKilled failover; 5min.
+  startDelay: 300
+  switchoverDelay: 300
+  instances: 3
+  bootstrap:
+    initdb:
+      database: nogon
+      owner: hister
+      dataChecksums: true
+      secret:
+        name: hister-user-password
+  # Minimal trixie operand + extension images from the official CNPG 1.29
+  # catalog (secrets/postgresql-minimal-trixie-catalog.yaml). Enables pgvector
+  # by name only; the vector extension itself is ensured per-database by
+  # nogon-database.yaml (the Database CR runs CREATE EXTENSION as postgres).
+  imageCatalogRef:
+    apiGroup: postgresql.cnpg.io
+    kind: ClusterImageCatalog
+    name: postgresql-minimal-trixie
+    major: 18
+  resources:
+    requests:
+      memory: 1Gi
+      cpu: 150m
+    limits:
+      memory: 1Gi
+  storage:
+    storageClass: host-path
+    size: 5Gi
+  postgresql:
+    extensions:
+      - name: pgvector
+    parameters:
+      archive_mode: "off"
