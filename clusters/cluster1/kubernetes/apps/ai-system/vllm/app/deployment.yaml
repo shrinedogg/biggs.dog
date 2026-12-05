@@ -44,119 +44,89 @@ spec:
       terminationGracePeriodSeconds: 10
       containers:
         - name: vllm
-          # Qwen4 build of vLLM (vLLM's own recipe for this model: "Use the
-          # dedicated Qwen4 image"). The previous pin
-          # docker.io/vllm/vllm-openai:v0.34.0 cannot serve this checkpoint:
-          # Qwen4MoeForConditionalGeneration, the qwen4 tool/reasoning
-          # parsers and the qwen4 tokenizer mode are in no numbered release
-          # as of 2026-12-05 (latest: v0.34.0, 2026-11-16).
-          # UNRELEASED build: CUDA 13.2.1, image built 2026-12-03T12:37Z
-          # from vLLM commit f247de72, which is not published in
-          # vllm-project/vllm. TORCH_CUDA_ARCH_LIST in the image includes
-          # 12.0 (RTX 5090), and the image's CUDA requirement lists driver
-          # branch 580 as the minimum (this repo references 615.78.08 and
-          # 610.x on nv-01).
-          # The tag is mutable, so it is pinned by digest (manifest list,
-          # linux/amd64 + linux/arm64), read from registry-1.docker.io and
-          # cross-checked against the Docker Hub tags API on 2026-12-05.
-          # The linux/amd64 manifest is
-          # sha256:5db74326d369be645e368454e81e0fd46e5bc0b383996254838bd776ebcd88ae
-          # (9.70 GB compressed). Renovate cannot track a non-release tag:
-          # move to the first numbered release that ships Qwen4 support and
-          # drop the digest then, and do not merge a Renovate bump that
-          # would move this image back to a v0.3x tag.
-          image: docker.io/vllm/vllm-openai:qwen4@sha256:63a160daa7b2c7eac713d2097c6d84d52d4ccf9a935788acdd610a563d39d286
+          # Untagged variant = CUDA 13.0 build (v0.33.0 dropped the -cu129
+          # CUDA 12.9 images entirely); supports the 5090 (Blackwell, sm_120).
+          image: docker.io/vllm/vllm-openai:v0.34.0
           args:
             # ----------------------------------------------------------------
-            # MODEL: RadixArk/Qwen4-35B-A3B-NVFP4 -- third-party ModelOpt quant
-            # of Qwen/Qwen4-35B-A3B (apache-2.0, published 2026-12-03):
-            #   https://huggingface.co/RadixArk/Qwen4-35B-A3B-NVFP4
-            # Architecture Qwen4MoeForConditionalGeneration: 40 layers (30
-            # Gated DeltaNet linear attention + 10 Qwen Sparse Attention),
-            # 256 routed experts per layer (top-8) + 1 shared expert, ~3B
-            # active per token, a 20B n-gram embedding table (PLE) at layer
-            # 2, a 27-block vision encoder, and a 1-layer MTP head.
-            # Checkpoint, read from the safetensors headers on 2026-12-05:
-            # 11 shards, 46.86 GB (43.64 GiB):
-            #   - routed experts: NVFP4 W4A4, group 16 (30,720 linears),
-            #     FP8-E4M3 block scales + static per-tensor activation
-            #     scales = 19.73 GB
-            #   - PLE n-gram table: FP8-E4M3, 128 shards = 20.48 GB
-            #   - everything else BF16 byte-for-byte: GDN, QSA + indexer,
-            #     hyper-connections, shared experts, routers, norms, token
-            #     embeddings, lm_head, vision encoder (0.89 GB), 31 MTP
-            #     tensors (1.72 GB)
-            #   - NO KV cache scales (hf_quant_config.json:
-            #     kv_cache_quant_algo is null)
-            # vLLM keeps the n-gram table OFF the GPU by default
-            # (--engram-config.cpu_offload=true: pinned host RAM, sharded
-            # over the TP ranks, ~9.5 GiB per rank here). GPU-resident
-            # weights are therefore ~25.5 GB, ~12.7 GB per card at TP=2
-            # (previous checkpoint: ~8.75 GiB per card). ESTIMATE, not
-            # measurement: the first-boot log is authoritative.
-            # Quantization is AUTO-DETECTED from the checkpoint's
-            # quantization_config (modelopt_fp4) -- do NOT pass
-            # --quantization.
-            # History: minima-ai/mnma_qwen3.8_27b_nvfp4 (from 2026-11-08,
-            # dense 27B GDN hybrid), Qwen/Qwen3.8-27B-FP8,
-            # rdtand/Qwen3.6-27B-PrismaSCOUT NVFP4, unsloth Qwen3.6/3.8-27B
-            # NVFP4. Those weights stay cached on the vllm-models PVC for
-            # rollback.
+            # MODEL: Minima NVFP4 W4A4 of Qwen3.8-27B (post-training quant
+            # only; paper: https://huggingface.co/papers/2609.04098):
+            #   https://huggingface.co/minima-ai/mnma_qwen3.8_27b_nvfp4
+            # ALL 496 linear layers at NVFP4 (group 16, FP8 scales) -- all 48
+            # Gated-DeltaNet layers including their gate projections -- plus
+            # calibrated STATIC FP8 KV scales (k_scale/v_scale, 32 tensors).
+            # BF16 parity within seed noise; fastest prefill of the recipes
+            # the paper compares (+14-19% vs partial quants). Single
+            # model.safetensors = 18,788,354,104 bytes (~17.5GiB) incl. the
+            # MTP draft head (inert without --speculative-config); global
+            # scales are harmonized for vLLM's fused in_proj GEMMs, so it
+            # serves correctly out of the box. Built
+            # with llm-compressor (compressed-tensors, nvfp4-pack-quantized);
+            # the card requires vLLM >= 0.27 on SM120/Blackwell -- this image
+            # is v0.34.0 (CUDA 13.0).
+            #
+            # WHY NVFP4 + TP=2 (2026-11-08): TP=2 is kept unchanged -- a 262K
+            # sequence needs ~8.5GiB of fp8 KV, which does not fit a single
+            # card's pool with room for concurrency, and the 262K window with
+            # real long-context concurrency is the requirement (largest
+            # observed session ~164K). NVFP4 roughly halves per-card weights
+            # vs the old FP8 checkpoint: ~8.75GiB of weights per card (vs
+            # ~14.4GiB) leaves an estimated ~15.5GiB fp8 KV pool PER CARD
+            # (~31GiB total) at 0.92 util, up from ~20GiB total. Against
+            # ~8.5GiB per max-length 262K sequence, ~3.5 full-length sessions
+            # fit at once (was ~2.4). ESTIMATE, not measurement: re-read the
+            # first-boot log -- "Available KV cache memory: N GiB" and "GPU
+            # KV cache size: N tokens, Maximum concurrency for 262,144 tokens
+            # per request: N.NNx" are the authoritative numbers; rewrite
+            # these estimates to match.
+            # KEPT, and why: --tensor-parallel-size=2 (KV math above),
+            # --kv-cache-dtype=fp8 (now picks up the checkpoint's calibrated
+            # static scales -- performance-free, no dynamic-scaling drift),
+            # qwen3_coder tool + qwen3 reasoning parsers (verified
+            # for this family), the 262144 window, 0.92 util, 16-way batch
+            # caps, prefix caching. Quantization is AUTO-DETECTED from the
+            # checkpoint's quantization_config (compressed-tensors) -- do
+            # NOT pass --quantization.
+            # History: Qwen/Qwen3.8-27B-FP8 (previous config, 2026-09-09),
+            # rdtand/Qwen3.6-27B-PrismaSCOUT NVFP4 (~18GiB resident),
+            # unsloth/Qwen3.6-27B-NVFP4 (~23GiB), unsloth/Qwen3.8-27B-NVFP4
+            # (~21.8GB on disk, 177184-token ceiling on one card). The old
+            # FP8 weights stay cached on the PVC for rollback / single-card
+            # fallback.
             # --served-model-name must match the kagent HelmRelease provider.
             # ----------------------------------------------------------------
-            - --model=RadixArk/Qwen4-35B-A3B-NVFP4
-            # served-model-name is intentionally different from --model: the
-            # slash in the HuggingFace path gets stripped by some clients
-            # (e.g. Zed), causing 404s. A slash-free alias fixes all clients;
-            # kagent and Zed both use this name, not the weights path.
-            # NOTE: the id literally contains spaces ("qwen 3.8 - local") and
-            # clients send it byte-exact. It stays UNCHANGED by this swap even
-            # though the model is now Qwen4, so no client or kagent edit is
-            # needed. Renaming it (e.g. to "qwen 4 - local") is a separate,
-            # coordinated change: the kagent and kritika HelmReleases, the
-            # cluster0 AIPerf job, .rules, plus out-of-repo clients.
+            - --model=minima-ai/mnma_qwen3.8_27b_nvfp4
+            # served-model-name is intentionally different from --model:
+            # the slash in the HuggingFace path (Qwen/) gets stripped by some
+            # clients (e.g. Zed), causing 404s. A slash-free alias fixes all
+            # clients; kagent and Zed both use this name, not the weights path.
+            # NOTE: the id literally contains spaces ("qwen 3.8 - local"), per
+            # request; clients must send it exactly. Unchanged across the
+            # FP8 -> NVFP4 swap so no client or kagent edit is needed.
             - --served-model-name=qwen 3.8 - local
-            # Split across both 5090s. REQUIRED for this model: the ~25.5 GB
-            # of GPU-resident weights do not fit one 32 GB card with a KV
-            # pool. PCIe-only (PHB topology, no NVLink, no GeForce P2P, both
-            # slots Gen5 x8), so the per-layer allreduce rides host memory
-            # via NCCL. If NCCL hangs at startup on this consumer board, the
-            # first thing to try is env NCCL_P2P_DISABLE=1 (forces the
-            # host-memory path explicitly instead of letting NCCL probe P2P).
+            # Split the model across both 5090s. PCIe-only (PHB topology, no
+            # NVLink, no GeForce P2P), so the per-layer allreduce rides host
+            # memory via NCCL; the doubled fp8 KV pool (~31GiB total
+            # across both cards, ~3.5 full 262K sessions) is what pays for it.
+            # If NCCL hangs at startup on this consumer board, the first thing
+            # to try is env NCCL_P2P_DISABLE=1 (forces the host-memory path
+            # explicitly instead of letting NCCL probe P2P).
             - --tensor-parallel-size=2
-            # fp8 KV cache, same flag as before but for a different reason.
-            # The upstream Qwen4 recipe asks for --kv-cache-dtype nvfp4. That
-            # flag is not used here: (1) vLLM's QSA code rejects NVFP4 KV
-            # unless the GPU compute-capability major is 8, 9 or 10 ("QSA
-            # NVFP4 is not supported on (12, 0)"; RTX 5090 is sm_120), and
-            # (2) it is reserved for the QAT upstream checkpoints anyway.
-            # This checkpoint carries NO KV scales (kv_cache_quant_algo is
-            # null), so fp8 KV runs without calibrated scales, as the
-            # 2026-09 FP8 checkpoint did -- unlike the Minima checkpoint this
-            # replaces (32 static scales). If output quality regresses,
-            # remove the flag for BF16 KV at 2x the KV bytes.
-            # Derived from config.json, not measured: only the 10 QSA layers
-            # hold paged KV (2 KV heads x 256 head dim, K+V = 10.0 KiB per
-            # token in fp8) plus the FP8 indexer cache, so about 10-11.3 KiB
-            # per token and ~2.5-2.8 GiB per full 262,144-token sequence. The
-            # previous 27B dense checkpoint needed ~8.5 GiB. The 30 GDN
-            # layers keep a fixed-size recurrent state per sequence instead
-            # of KV that grows with context.
+            # fp8 KV cache + hybrid attention keep the KV pool small even at
+            # long context. Unlike the old FP8 checkpoint (no static KV
+            # scales -> dynamic fp8 KV scaling), this checkpoint ships
+            # calibrated STATIC fp8 k/v scales (32 tensors) and this flag
+            # picks them up -- performance-free, no dynamic-scaling drift.
+            # The model card's serving command requires exactly this flag.
             - --kv-cache-dtype=fp8
-            # Sparse-attention indexer K cache in FP8 (the upstream recipe
-            # and RadixArk's serving command both set it).
-            - --attention-config.indexer_kv_dtype=fp8
-            # 262144, unchanged. Qwen4's native window is 1,048,576; it is
-            # NOT raised in this swap: the largest observed exa-agent session
-            # was ~164K tokens, and one 1M-token sequence would pin ~10-11
-            # GiB of KV. The upstream recipe's --max-model-len auto is not
-            # used because it derives the window from free VRAM at startup;
-            # the limit stays explicit. Raising it to 1048576 is a one-line
-            # follow-up once the first-boot KV numbers are measured. vLLM v1
-            # HARD-FAILS startup if the pool cannot hold one full
-            # max-model-len sequence; if that happens, the EngineCore
-            # ValueError in `kubectl logs --previous` states the measured
-            # ceiling -- set this to that number, do NOT raise util.
+            # FULL native 262K window. ESTIMATE, not measurement: a 262K
+            # sequence needs ~8.5GiB of fp8 KV (measured 0.0323 GiB per 1K
+            # tokens on v0.28.0 with this arch), against an estimated ~31GiB
+            # pool across both cards. vLLM v1 HARD-FAILS startup if the pool
+            # cannot hold one full max-model-len sequence; if that happens,
+            # the EngineCore ValueError in `kubectl logs --previous` states the
+            # measured ceiling -- set this to that number, do NOT raise util.
+            # Largest observed exa-agent session was ~164K tokens.
             - --max-model-len=262144
             # 0.92 per card (~29.4GB reserved of 32.6GB, ~3GB free each).
             # Deliberately BELOW the old single-card 0.96 ceiling: with two
@@ -179,68 +149,48 @@ spec:
             # kagent fan-out (prefill of many long prompts compute-locked
             # /health for 3+ min and the pod restarted); 32-way on the 131K
             # window was stable; 8-way was forced by the 5.91GiB single-card
-            # pool at 177184; 16-way served the 27B dense. Unchanged at 16
-            # for this swap: nothing is measured for the new model yet. Its
-            # KV cost per token is ~3x lower (above), so the same pool holds
-            # roughly 3x the tokens; raise only on measurement.
-            # Keep capture-size == max-num-seqs; a capture size larger than
-            # the Mamba (GDN) cache lines trips "assert num_cache_lines >=
-            # batch" at startup on hybrid GDN architectures.
+            # pool at 177184. With an estimated ~31GiB pool and ~8.5GiB per
+            # max-length sequence, ~3.5 full 262K sessions fit at once and
+            # 16-way lets vLLM admit a burst of short/medium agent prompts
+            # while QUEUEING (not compute-locking) when several long sessions
+            # land together. Keep capture-size == max-num-seqs; a capture size
+            # larger than the Mamba (GDN) cache lines trips
+            # "assert num_cache_lines >= batch" at startup on this arch.
             - --max-num-seqs=16
             - --max-cudagraph-capture-size=16
-            # --block-size=16 is NOT carried over. That pin (2026-11) kept
-            # the 27B dense at the KV sizing and prefix-cache granularity its
-            # comments were measured at (v0.34.0 changed the default to 64).
-            # None of that carries to a new architecture on a new image: the
-            # QSA kernels accept any multiple of 16 and the upstream Qwen4
-            # recipe runs the image default, so this deployment does too.
+            # v0.34.0 changed the default --block-size from 16 to 64 (upstream
+            # "Before you upgrade"); pin 16 to keep the KV sizing and prefix-cache
+            # granularity the comments above were measured at. Re-measure before
+            # adopting 64.
+            - --block-size=16
             - --enable-prefix-caching
-            # MTP speculative decoding RE-ENABLED with this checkpoint
-            # (upstream recipe: 3 draft tokens). Why this is not a repeat of
-            # the 2026-11-15 removal: that checkpoint's draft head was
-            # 4-bit quantized and accepted 0.009% (2,480 of 26,829,250 draft
-            # tokens). Here all 31 MTP/NextN tensors are BF16 byte-for-byte,
-            # and RadixArk reports an average accept length of 2.88 on GSM8K
-            # and 2.42 on Terminal-Bench 2.1 -- measured by them, on a GB300
-            # with SGLang, not here. GATE: trust MTP on this cluster only
-            # after real traffic; compute acceptance from the pod-lifetime
-            # counters vllm:spec_decode_num_accepted_tokens_total over
-            # num_draft_tokens. Near-zero acceptance means the draft is dead:
-            # remove this flag, do not raise the draft count.
-            # index_share_for_mtp_iteration lets the draft reuse the target
-            # step's sparse-attention index (recipe default).
-            - '--speculative-config={"method":"mtp","num_speculative_tokens":3,"index_share_for_mtp_iteration":true}'
-            # NOW LOAD-BEARING (a no-op for the Minima checkpoint). The Qwen4
-            # tokenizer is remote code: tokenizer_config.json sets
-            # tokenizer_class Qwen4Tokenizer with auto_map pointing at
-            # tokenization_qwen4.py, and vLLM defaults this architecture to
-            # --tokenizer-mode qwen4, which refuses to serve without that
-            # native chat encoder. So this flag EXECUTES Python from the
-            # model repo inside the pod. Audited 2026-12-05: the tokenizer,
-            # chat-encoder and processor files are Qwen's own code (an
-            # earlier snapshot of Qwen/Qwen4-35B-A3B; processing_qwen4.py,
-            # qwen4_detector.py and tiktoken.model are byte-identical), with
-            # no network, subprocess or exec calls. Re-audit whenever --model
-            # moves to a different repo.
+            # MTP speculative decoding REMOVED 2026-11-15: measured acceptance
+            # on this NVFP4 checkpoint was 0.009% (2,480 accepted of
+            # 26,829,250 draft tokens over 13.4M steps; position 1 never
+            # accepted) -- the 4-bit-quantized 1-layer draft head is
+            # effectively random, so every step pays for 2 draft passes and a
+            # 3-candidate verify with ~zero payoff. Re-enable
+            # --speculative-config only with a checkpoint whose MTP head is
+            # healthy (e.g. an FP8 checkpoint experiment), and re-measure
+            # vllm:spec_decode_num_accepted_tokens vs num_draft_tokens.
+            # Kept from the previous checkpoint for this model family. The
+            # Minima config.json does NOT set trust_remote_code (natively
+            # supported as Qwen3_5ForCausalLM), so nothing executes here --
+            # a harmless no-op. NOTE: if a future checkpoint DID ship remote
+            # code, this flag would execute repo Python.
             - --trust-remote-code
-            # Qwen4 parsers (vLLM recipe and docs/features/tool_calling.md:
-            # "Qwen4 uses the Qwen3-Coder XML format. Pair it with
-            # --reasoning-parser qwen4"). The qwen3_coder / qwen3 pair used
-            # for the 27B dense does not match this model's protocol.
+            # Qwen3.8 tool-call + reasoning parsers, verified against the vLLM
+            # recipe for Qwen/Qwen3.8-27B (recipes.vllm.ai/Qwen/Qwen3.8-27B):
+            # the dense 27B uses the qwen3_coder tool parser (NOT the 35B's
+            # qwen3_xml) and the qwen3 reasoning parser.
             - --enable-auto-tool-choice
-            - --tool-call-parser=qwen4
-            - --reasoning-parser=qwen4
-            # Skip FlashInfer autotuning at startup (upstream recipe: speeds
-            # up startup; "remove it for the best prefill speed"). Startup
-            # budget comes first on a new image; try removing it in a
-            # follow-up and compare prefill.
-            - --disable-flashinfer-autotune
-            # Text-only kagent traffic: skip the vision encoder (27 blocks,
-            # 0.89 GB) and the multimodal profiling. This checkpoint IS
-            # natively multimodal, so the flag now has a real effect; the
-            # upstream recipe exposes the same switch as its opt-in
-            # "text_only" feature. Drop the flag (and expect a smaller KV
-            # pool) to serve images and video.
+            - --tool-call-parser=qwen3_coder
+            - --reasoning-parser=qwen3
+            # Text-only kagent traffic: skip the vision encoder + multimodal
+            # profiling entirely. This checkpoint is a text-only
+            # Qwen3_5ForCausalLM extraction (no vision tower), so the flag is
+            # a no-op safeguard here; keep it so a future vision checkpoint
+            # cannot silently cost ~1.5GiB of KV per card.
             - --language-model-only
             # Keep port 8000 to match the Service and the kagent provider baseUrl.
             - --host=0.0.0.0
@@ -252,12 +202,6 @@ spec:
             # lost whenever the pod is replaced, forcing recompilation.
             - name: VLLM_CACHE_ROOT
               value: /models/.cache/vllm
-            # The API server gives up waiting for the engine after 600 s by
-            # default ("engine input registration timed out"), which would
-            # crash the pod mid-download on a first boot this large. Allow
-            # 60 min, in step with the startupProbe; it only bounds startup.
-            - name: VLLM_ENGINE_READY_TIMEOUT_S
-              value: "3600"
             # Secures the OpenAI-compatible endpoint; kagent sends the same key.
             - name: VLLM_API_KEY
               valueFrom:
@@ -286,28 +230,23 @@ spec:
               # (the default); setting it true rejects this pod. A gpu:8
               # request also works but starves every other GPU pod.
               nvidia.com/gpu: 5
-              # Two TP worker processes, the safetensors load (page cache is
-              # charged to the cgroup during the mmap read), and -- new with
-              # this model -- the host-offloaded PLE n-gram table: 19.07 GiB
-              # of pinned host RAM (FP8, ~9.5 GiB per TP rank), which counts
-              # against this limit and cannot be reclaimed. 36Gi leaves
-              # ~17 GiB for the workers, NCCL shared memory and page cache;
-              # unchanged from the 27B dense config. If the pod comes up
-              # OOMKilled, check lastState.terminated.reason and raise this
-              # (node has 64GB) before touching anything else.
+              # Two TP worker processes + an 18.8GB safetensors load (page
+              # cache is charged to the cgroup during the mmap read). 22Gi
+              # was enough for the single 21.8GB NVFP4 worker; 36Gi was sized
+              # up for the larger 28.7GB FP8 checkpoint and still covers this
+              # 18.8GB one. Node has 64GB.
               memory: 36Gi
           startupProbe:
             httpGet:
               path: /health
               port: http
-            # First boot downloads the weights (46.9 GB, 2.5x the previous
-            # checkpoint) and compiles a new architecture on a new image (no
-            # warm compile cache despite VLLM_CACHE_ROOT); allow 60 min
-            # (15 s x 240), in step with VLLM_ENGINE_READY_TIMEOUT_S. If the
+            # First boot downloads the weights (~18.8GB) and compiles the
+            # NVFP4 kernels (a quantization change means no warm compile
+            # cache despite VLLM_CACHE_ROOT); allow up to ~30 min. If the
             # startup probe kills the pod on the very first boot, the
             # restart is faster -- the weights are already on the PVC.
             periodSeconds: 15
-            failureThreshold: 240
+            failureThreshold: 120
             # /health can be briefly slow even once serving; default 1s is tight.
             timeoutSeconds: 5
           readinessProbe:
