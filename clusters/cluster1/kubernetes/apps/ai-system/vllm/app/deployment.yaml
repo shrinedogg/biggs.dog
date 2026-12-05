@@ -322,6 +322,12 @@ spec:
               # each TP worker held ~15.8 GiB that the driver charges to this
               # cgroup, and the node has 64GB. Read
               # lastState.terminated.reason and the boot log instead.
+              # MEASURED 2026-12-05, ~20 min into service (PR #951):
+              # anon 8.61 GiB + kernel 0.13 GiB = 8.7 GiB unreclaimable,
+              # file cache 27.25 GiB, enough for the 19.07 GiB table.
+              # memory.current reads AT the limit because the cache
+              # fills it; that is not a warning sign. Read memory.stat
+              # (anon, file) for the real headroom: about 27 GiB here.
               memory: 36Gi
           startupProbe:
             httpGet:
