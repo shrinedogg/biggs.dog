@@ -29,12 +29,12 @@ port-forward / direct `kubectl`.
 
 All agents share one in-cluster vLLM backend (`vllm.ai-system:8000`,
 OpenAI-compatible), served as `qwen 3.8 - local`
-(`RadixArk/Qwen4-35B-A3B-NVFP4`, MoE with ~3B active parameters) on
-`nv-01`'s two RTX 5090s. Inference never leaves the cluster. 262K context
-(1,048,576 native, capped for KV headroom), fp8 KV cache, prefix caching,
-qwen4 tool/reasoning parsers, MTP speculative decoding. Cross-session vector
-memory is on (`vectorEnabled: true`); flux-agent disables per-agent memory to
-stay under the window. Prefer terse output.
+(`unsloth/Qwen3.8-27B-NVFP4`, dense 27B) on
+`nv-01`'s RTX 5090. Inference never leaves the cluster. 173K context (262K
+native, capped for KV headroom), fp8 KV cache, prefix caching, qwen3
+tool/reasoning parsers. Cross-session vector memory is on (`vectorEnabled:
+true`); flux-agent disables per-agent memory to stay under the window. Prefer
+terse output.
 
 ## Agent runtime
 
