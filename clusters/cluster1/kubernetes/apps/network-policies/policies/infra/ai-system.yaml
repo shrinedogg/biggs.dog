@@ -689,7 +689,7 @@ spec:
 apiVersion: cilium.io/v2
 kind: CiliumNetworkPolicy
 metadata:
-  name: allow-ingress-from-hermes-MCP
+  name: allow-ingress-from-hermes-mcp
   namespace: ai-system
 spec:
   endpointSelector:
