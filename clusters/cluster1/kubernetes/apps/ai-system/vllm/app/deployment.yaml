@@ -226,11 +226,13 @@ spec:
             # tokens). Here all 31 MTP/NextN tensors are BF16 byte-for-byte,
             # and RadixArk reports an average accept length of 2.88 on GSM8K
             # and 2.42 on Terminal-Bench 2.1 -- measured by them, on a GB300
-            # with SGLang, not here. GATE: trust MTP on this cluster only
-            # after real traffic; compute acceptance from the pod-lifetime
-            # counters vllm:spec_decode_num_accepted_tokens_total over
-            # num_draft_tokens. Near-zero acceptance means the draft is dead:
-            # remove this flag, do not raise the draft count.
+            # with SGLang, not here. MEASURED here on 2026-12-05, in the first
+            # 20 minutes of agent traffic after PR #951: 51.0% of draft tokens
+            # accepted (63,397 of 124,320) = 1.53 accepted tokens per step, or
+            # 2.53 tokens per step against 1.0 for plain decode. That passes the
+            # gate, so MTP stays on. The gain in tokens/s is not measured (no run
+            # without the flag). Near-zero acceptance would mean the draft is
+            # dead: remove this flag, do not raise the draft count.
             # index_share_for_mtp_iteration lets the draft reuse the target
             # step's sparse-attention index (recipe default).
             - '--speculative-config={"method":"mtp","num_speculative_tokens":3,"index_share_for_mtp_iteration":true}'
