@@ -1,9 +1,9 @@
 ---
-# Hister — self-hosted personal search engine over pages you visit and files
-# you keep (ghcr.io/asciimoo/hister, single-binary Go server + terminal client).
+# Nogon — self-hosted personal search engine over pages you visit and files
+# you keep (ghcr.io/asciimoo/nogon, single-binary Go server + terminal client).
 #
 # Image pin: the v0.22.0 image (first release under the "Nogon" name —
-# upstream renamed Hister to Nogon after a trademark complaint; existing
+# upstream renamed Nogon to Nogon after a trademark complaint; existing
 # config and data are reused, no data move or reindex), pinned by digest.
 # :latest is the v0.22.0 release image — verified 2026-11-24: the :latest
 # index digest equals the pin below, and the upstream v0.22.0 release page
@@ -22,14 +22,14 @@
 #
 # Storage: the index + stored previews live in the cluster's CNPG postgres
 # (cnpg-hister, clusters/cluster1/kubernetes/apps/cnpg/cnpg/databases/
-# cnpg-hister.yaml; Hister selects Postgres from the key=value DSN in
+# cnpg-hister.yaml; Nogon selects Postgres from the key=value DSN in
 # HISTER__SERVER__DATABASE and creates the pgvector extension + HNSW index
 # itself at startup). /hister/data is an emptyDir holding only runtime
 # scratch (the config.yml the web UI writes); nothing durable lives in the
 # pod, so the deployment is reschedulable anywhere and 2 replicas make the
 # search service HA in-cluster (no RWO ceph-block PVC).
 #
-# Semantic search (Hister's only LLM touchpoint) points at the cluster's
+# Semantic search (Nogon's only LLM touchpoint) points at the cluster's
 # OpenAI-compatible embeddings endpoint (Infinity, BAAI/bge-m3) in ai-system:
 # the local vLLM on nv-01 serves the chat model only, not embeddings. The
 # Infinity server enforces the same credential as the vLLM chat model
@@ -38,7 +38,7 @@
 # Auth: single-user access token (HISTER__APP__ACCESS_TOKEN) gates the
 # HTTP API and the MCP endpoint. app.public is intentionally NOT set, so
 # search and MCP stay token-gated. Human browser sign-in goes through
-# PocketID OIDC (the hister generic "oidc" OAuth provider, id.biggs.dog).
+# PocketID OIDC (the nogon generic "oidc" OAuth provider, id.biggs.dog).
 # app.user_handling=true is required for the OAuth layer: without it the
 # OAuth handlers 403 "user handling is disabled" and the auth page
 # (authMode=token) renders the token field only, so the SSO button is
@@ -47,7 +47,7 @@
 # above keeps gating the API/MCP paths. oauth_only stays unset so both
 # forms remain available.
 #
-# Session cookies are signed with the data-dir .secret_key file (hister
+# Session cookies are signed with the data-dir .secret_key file (nogon
 # mints a random one on first start if absent). With 2 replicas on emptyDir
 # each replica would mint its own key and cookies signed on one replica
 # would fail on the other (the OAuth callback hop), so a shared session-key
@@ -56,10 +56,10 @@
 apiVersion: apps/v1
 kind: Deployment
 metadata:
-  name: hister
-  namespace: hister
+  name: nogon
+  namespace: nogon
   labels:
-    app.kubernetes.io/name: hister
+    app.kubernetes.io/name: nogon
 spec:
   # Stateless (data in cnpg-hister, /hister/data is emptyDir scratch): any
   # node can run a replica; 2 replicas keep the service up across a node or
@@ -67,19 +67,19 @@ spec:
   replicas: 2
   selector:
     matchLabels:
-      app.kubernetes.io/name: hister
+      app.kubernetes.io/name: nogon
   template:
     metadata:
       labels:
-        app.kubernetes.io/name: hister
+        app.kubernetes.io/name: nogon
     spec:
       securityContext:
         runAsNonRoot: true
         # The image user is 65532 (nonroot, UID/GID 65532). fsGroup matches
-        # so the emptyDir volumes stay group-writable for the hister user.
+        # so the emptyDir volumes stay group-writable for the nogon user.
         fsGroup: 65532
       containers:
-        - name: hister
+        - name: nogon
           # v0.22.0 image pinned by digest (see header): the multi-arch index
           # that :latest points at is the v0.22.0 release build (the "Nogon"
           # rename release, 2026-11-19) — verified 2026-11-24: the :latest
@@ -87,7 +87,7 @@ spec:
           # release page documents the rename (this build carries no OCI
           # revision/version labels, so identity is release page + :latest
           # pointer). Anonymous pull verified.
-          image: ghcr.io/asciimoo/hister@sha256:d1b427c7f876e64e6212e000df60d33c2e418b60372582b56cfee719eafd4107
+          image: ghcr.io/asciimoo/nogon@sha256:d1b427c7f876e64e6212e000df60d33c2e418b60372582b56cfee719eafd4107
           # ASSUMPTION: no upstream resource guidance; 100m/256Mi requests
           # cover the search API and crawl jobs, 500m/1Gi leaves headroom for
           # bulk indexing spikes.
@@ -119,7 +119,7 @@ spec:
             # normalize: server.address = JoinHostPort(host, HISTER_PORT)).
             # But the kubelet ALSO auto-injects the legacy k8s Service env
             # var HISTER_PORT into every pod in this namespace for the
-            # 'hister' Service, valued "tcp://<clusterIP>:4433" (Service
+            # 'nogon' Service, valued "tcp://<clusterIP>:4433" (Service
             # env-var discovery). With that address-shaped value the app
             # builds listen address "0.0.0.0:tcp://10.106.13.208:4433" and
             # net.Listen fails with "too many colons in address" — the pod
@@ -133,7 +133,7 @@ spec:
             # image's http://localhost:4433 default); used by the MCP
             # origin checks.
             - name: HISTER__SERVER__BASE_URL
-              value: https://hister.biggs.dog
+              value: https://nogon.biggs.dog
             # Long random token from the hister-access-token 1Password item;
             # gates the HTTP API and the MCP endpoint (Bearer or
             # X-Access-Token).
@@ -150,15 +150,15 @@ spec:
             # the API and /mcp.
             - name: HISTER__APP__USER_HANDLING
               value: "true"
-            # PocketID OIDC sign-in (hister's generic "oidc" provider). The
+            # PocketID OIDC sign-in (nogon's generic "oidc" provider). The
             # app dials the public FQDN for discovery + token + userinfo
             # (https://id.biggs.dog), which in-cluster resolves via
             # split-horizon DNS to the wildcard-biggs-dog gateway VIP — the
             # allow-egress-oidc / allow-ingress-from-oidc-gateway grants in
-            # network-policies (policies/apps/hister.yaml) cover that dial
+            # network-policies (policies/apps/nogon.yaml) cover that dial
             # and its reverse-NAT return path. The confidential client
-            # (redirect URI https://hister.biggs.dog/api/oauth/callback
-            # ?provider=oidc, the exact redirect_uri hister sends) and the
+            # (redirect URI https://nogon.biggs.dog/api/oauth/callback
+            # ?provider=oidc, the exact redirect_uri nogon sends) and the
             # shared session-signing key come from the hister-oidc
             # ExternalSecret (1Password item hister-oidc). PKCE stays on;
             # if the PocketID release ever rejects the code_verifier, set
@@ -176,7 +176,7 @@ spec:
             - name: HISTER__SERVER__OAUTH__OIDC__CONFIGURATION_URL
               value: https://id.biggs.dog/.well-known/openid-configuration
             # External Postgres: the cnpg-hister cluster (cnpg-system). The
-            # value is a libpq key=value DSN — Hister selects Postgres only
+            # value is a libpq key=value DSN — Nogon selects Postgres only
             # when the database value contains "=" (a bare postgres:// URL
             # would be treated as a SQLite filename). The password is
             # alphanumeric (see the hister-user-password operator gate), so
@@ -196,7 +196,7 @@ spec:
               value: http://embeddings.ai-system.svc.cluster.local:7997/embeddings
             - name: HISTER__SEMANTIC_SEARCH__EMBEDDING_MODEL
               value: BAAI/bge-m3
-            # ASSUMPTION: bge-m3 dense dimension count is 1024 (Hister caps
+            # ASSUMPTION: bge-m3 dense dimension count is 1024 (Nogon caps
             # PostgreSQL at 2000). Re-verify live; lower it if the server
             # rejects it.
             - name: HISTER__SEMANTIC_SEARCH__DIMENSIONS
@@ -223,7 +223,7 @@ spec:
               mountPath: /tmp
             - name: hister-data
               mountPath: /hister/data
-            # Shared session-signing key: hister signs its OAuth session
+            # Shared session-signing key: nogon signs its OAuth session
             # cookies with the data-dir .secret_key file (a per-pod random
             # key if the file is absent). Mounting the same bytes on both
             # replicas keeps cookies valid across the OAuth callback hop.

@@ -50,7 +50,7 @@ clusters/
 └── cluster1/                      # On-prem bare-metal workload cluster (6 nodes)
     ├── flux-system/               # FluxInstance + sources
     └── kubernetes/apps/
-        ├── ai-system/             # vLLM + kagent agents + substrate runtime + MCP server apps (incl. grafana-mcp, hister-mcp) + agentgateway model routes (agentgateway-ai)
+        ├── ai-system/             # vLLM + kagent agents + substrate runtime + MCP server apps (incl. grafana-mcp, nogon-mcp) + agentgateway model routes (agentgateway-ai)
         ├── auth/                  # SSO stack (Pocket ID + OAuth2 Proxy)
         ├── biggs/                 # Tribute
         ├── cert-manager/          # Certificate issuance (ACME + CA issuers)
@@ -60,7 +60,7 @@ clusters/
         ├── external-secrets/      # External Secrets + 1Password Connect
         ├── games/                 # Dedicated game servers (Windrose)
         ├── hermes/                # Hermes gateway (hermes.biggs.dog; hermes-agent + CNPG hermes-memory/state)
-        ├── hister/                # Hister personal search (hister.biggs.dog, cnpg-hister)
+        ├── nogon/                # Nogon personal search (nogon.biggs.dog, cnpg-hister)
         ├── kritika/               # Kritika AI PR reviewer (kritika.biggs.dog + cnpg-kritika)
         ├── kube-system/           # Cilium (BGP), CoreDNS, NFD, GPU plugins, storage
         ├── liquidctl/             # NZXT Kraken Elite AIO fan/pump control (nv-01)
@@ -219,7 +219,7 @@ On `cluster1`, protected apps attach an agentgateway `AgentgatewayPolicy` with `
 | **CI & Registry** | GitHub Actions runners, docker-daemon-mirror, zot | Self-hosted CI on `cluster0` (org-scoped krops e2e runner + repo-scoped runners for talos-nvidia-open-extension, wolf, and hermes-agent) and the `zot` pull-through cache registry on `cluster1` (`zot.biggs.dog`, `ghcr.io` + `cgr.dev` + `docker.io` through ceph-block, 24h gcDelay) |
 | **Game Streaming** | Fenrir / Wolf | GPU-accelerated Moonlight streaming (see [Dreamcast Game Streaming Stack](#dreamcast-game-streaming-stack)) |
 | **Game Servers** | Windrose Online | Dedicated MMO server on a Wine backend |
-| **Search** | Hister | Personal search engine over the pages you visit and files you keep (`hister.biggs.dog` on the internal gateway; Pocket ID sign-in, access-token-gated API/MCP endpoint, CNPG `cnpg-hister` store) |
+| **Search** | Nogon | Personal search engine over the pages you visit and files you keep (`nogon.biggs.dog` on the internal gateway; Pocket ID sign-in, access-token-gated API/MCP endpoint, CNPG `cnpg-hister` store) |
 | **Hardware** | liquidctl | NZXT Kraken Elite AIO fan and pump curves on `nv-01` (privileged, raw USB HID) |
 | **Other** | biggs | Tribute |
 
@@ -272,7 +272,7 @@ The `ai-system` namespace runs a fully local, GPU-accelerated agentic-ops stack:
 | codebase-memory-mcp / `codebase-agent` | Custom kagent `Agent` backed by codebase-memory-mcp: structural code intelligence over indexed repos (biggs.dog), auto-synced via git-sync sidecar. stdio-only upstream wrapped in `mcp-proxy` bridge (`clusters/cluster1/kubernetes/apps/ai-system/codebase-memory-mcp/`). |
 | mindwtr-mcp / `mindwtr-agent` | Custom kagent `Declarative` Agent backed by the Mindwtr MCP server (`mindwtr-mcp`): GTD task management with CRUD access to the Mindwtr SQLite database. Runs with `executeCodeBlocks` enabled, 30-day vector memory, and context compaction at 80K tokens (`clusters/cluster1/kubernetes/apps/ai-system/mindwtr-mcp/`). |
 | grafana-mcp | The Grafana MCP proxy (the `mcp-grafana` image, tag tracked by Renovate) deployed as a static app in `ai-system/grafana-mcp/: dashboards, metrics, and on-call tools backing the `observability-agent`'s `RemoteMCPServer`. The 1.0-line kagent chart dropped the old grafana-mcp subchart (whose image reference never resolved on the registry), so the proxy was restored as a static app (PR #888) with its Grafana token from the `kagent-grafana-mcp-token` ExternalSecret. |
-| hister-mcp / `hister-agent` | Custom kagent `Agent` backed by the Hister MCP server: personal-history search over the pages the user has visited and the files they keep, served by the `hister` app (access-token-gated MCP endpoint; Pocket ID sign-in for the browser) (`clusters/cluster1/kubernetes/apps/ai-system/hister-mcp/`). |
+| nogon-mcp / `nogon-agent` | Custom kagent `Agent` backed by the Nogon MCP server: personal-history search over the pages the user has visited and the files they keep, served by the `nogon` app (access-token-gated MCP endpoint; Pocket ID sign-in for the browser) (`clusters/cluster1/kubernetes/apps/ai-system/nogon-mcp/`). |
 | [agent-sandbox](https://github.com/kubernetes-sigs/agent-sandbox) | SIG-Apps `Sandbox` CRD + controller (`agents.x-k8s.io`, `controller.extensions: true`). Provides isolated, stateful single-pod runtimes for classic `kind: Agent` CRs that opt into `executeCodeBlocks`. |
 | embeddings | CPU-only Infinity embedding server serving `BAAI/bge-m3` for kagent's long-term vector memory. CPU-only to reserve dual-GPU VRAM for LLM inference and game streaming while avoiding contention. |
 | agentgateway-ai model routes | AgentGateway data-plane routes for external model providers - `minimax`, `mistral`, `glm` (Z.ai) - and kagent actor routes `model-actors` / `model-actors-glm` / `model-actors-vllm`, all LAN-only on `internal-biggs-dog` with API-key auth via the `model-api-keys` ExternalSecret (`clusters/cluster1/kubernetes/apps/ai-system/agentgateway-ai/`). |
@@ -281,7 +281,7 @@ The `ai-system` namespace runs a fully local, GPU-accelerated agentic-ops stack:
 
 All 13 agents are `kind: Agent` CRs (`api.kagent.dev/v1alpha3`) running on shared golang-adk `Harness`es (git-managed in `kagent/app/harnesses.yaml`), invocable via the kagent MCP server:
 
-- **MCP custom agents**: `flux-agent`, `vm-agent`, `exa-agent`, `codebase-agent`, `mindwtr-agent`, `hister-agent`. The two cilium agents (`cilium-debug-agent`, `cilium-policy-agent`) are defined statically in `clusters/cluster1/kubernetes/apps/ai-system/kagent/cilium-agents/` with generic `k8s_*` tools alongside Cilium tools. `codebase-agent` lives in `clusters/cluster1/kubernetes/apps/ai-system/codebase-memory-mcp/`; `hister-agent` in `clusters/cluster1/kubernetes/apps/ai-system/hister-mcp/`. The `grafana-mcp` app (components table above) is a `RemoteMCPServer` proxy for the `observability-agent`, not an Agent CR.
+- **MCP custom agents**: `flux-agent`, `vm-agent`, `exa-agent`, `codebase-agent`, `mindwtr-agent`, `nogon-agent`. The two cilium agents (`cilium-debug-agent`, `cilium-policy-agent`) are defined statically in `clusters/cluster1/kubernetes/apps/ai-system/kagent/cilium-agents/` with generic `k8s_*` tools alongside Cilium tools. `codebase-agent` lives in `clusters/cluster1/kubernetes/apps/ai-system/codebase-memory-mcp/`; `nogon-agent` in `clusters/cluster1/kubernetes/apps/ai-system/nogon-mcp/`. The `grafana-mcp` app (components table above) is a `RemoteMCPServer` proxy for the `observability-agent`, not an Agent CR.
 - **Cluster-ops agents** (formerly `SandboxAgent`s on the substrate runtime, now plain `Agent` CRs in `clusters/cluster1/kubernetes/apps/ai-system/kagent/substrate-agents/`, gVisor-sandboxed via the substrate WorkerPool): `k8s-agent`, `helm-agent`, `promql-agent`, `observability-agent`, `cilium-manager-agent`.
 
 See [`.rules`](.rules) for agent selection by task domain and live invocability status.

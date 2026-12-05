@@ -1,14 +1,14 @@
-# Namespace: hister  (Hister personal search engine)
+# Namespace: nogon  (Nogon personal search engine)
 #
-# hister: Go server on :4433 (HTTP only; TLS terminates at the
+# nogon: Go server on :4433 (HTTP only; TLS terminates at the
 # internal-biggs-dog gateway), 2 stateless replicas: index + previews in
 # the CNPG postgres (cnpg-hister, cnpg-system), /hister/data an emptyDir
 # scratch. Dials three in-cluster destinations: the Infinity embeddings
 # service (ai-system, :7997) for opt-in semantic search, the cnpg-hister
 # Postgres (cnpg-system, :5432) for storage, and PocketID (auth, via the
 # wildcard-biggs-dog gateway VIP) for OIDC sign-in discovery/token/userinfo.
-# The kagent controller (ai-system) dials Hister's /mcp endpoint
-# (RemoteMCPServer hister-mcp).
+# The kagent controller (ai-system) dials Nogon's /mcp endpoint
+# (RemoteMCPServer nogon-mcp).
 ---
 # NOTE: No standalone default-deny policy — Cilium rejects an empty deny-all
 # (VALID: False, "rule must have at least one of Ingress/Egress"). Default-deny
@@ -19,7 +19,7 @@ apiVersion: cilium.io/v2
 kind: CiliumNetworkPolicy
 metadata:
   name: allow-egress-dns
-  namespace: hister
+  namespace: nogon
 spec:
   endpointSelector: {}
   egress:
@@ -40,7 +40,7 @@ spec:
             dns:
               - matchPattern: "*"
 ---
-# Hister semantic search dials the Infinity embedding service (ClusterIP in
+# Nogon semantic search dials the Infinity embedding service (ClusterIP in
 # ai-system, :7997). Forward direction: egress to the embeddings pods.
 # (The return path is allowed by allow-ingress-from-embeddings below; the
 # ingress grant on the ai-system side is in policies/infra/ai-system.yaml.)
@@ -48,7 +48,7 @@ apiVersion: cilium.io/v2
 kind: CiliumNetworkPolicy
 metadata:
   name: allow-egress-to-embeddings
-  namespace: hister
+  namespace: nogon
 spec:
   endpointSelector: {}
   egress:
@@ -61,13 +61,13 @@ spec:
             - port: "7997"
               protocol: TCP
 ---
-# hister serves at hister.biggs.dog via the internal-biggs-dog gateway
+# nogon serves at nogon.biggs.dog via the internal-biggs-dog gateway
 # (agentgateway data plane in networking).
 apiVersion: cilium.io/v2
 kind: CiliumNetworkPolicy
 metadata:
   name: allow-ingress-from-gateway
-  namespace: hister
+  namespace: nogon
 spec:
   endpointSelector: {}
   ingress:
@@ -95,7 +95,7 @@ apiVersion: cilium.io/v2
 kind: CiliumNetworkPolicy
 metadata:
   name: allow-ingress-from-host
-  namespace: hister
+  namespace: nogon
 spec:
   endpointSelector: {}
   ingress:
@@ -109,7 +109,7 @@ spec:
 ---
 # Return path for the embeddings dial. Like the flux-mcp and mindwtr-cloud
 # precedents in policies/infra/ai-system.yaml, the embeddings ClusterIP
-# reverse-NATs SYN,ACK, so the reply arrives at the hister pod attributed to
+# reverse-NATs SYN,ACK, so the reply arrives at the nogon pod attributed to
 # the embeddings pod identity and would be dropped by the implicit
 # default-deny here after the first round-trip. No toPorts: the reply lands
 # on the client's ephemeral port (see allow-ingress-from-flux /
@@ -118,7 +118,7 @@ apiVersion: cilium.io/v2
 kind: CiliumNetworkPolicy
 metadata:
   name: allow-ingress-from-embeddings
-  namespace: hister
+  namespace: nogon
 spec:
   endpointSelector: {}
   ingress:
@@ -127,20 +127,20 @@ spec:
             k8s:io.kubernetes.pod.namespace: ai-system
             app.kubernetes.io/name: embeddings
 ---
-# The kagent controller (ai-system) reconciles the hister-mcp
-# RemoteMCPServer and dials Hister's MCP endpoint (initialize + tools/list,
-# the Accepted gate) at http://hister.hister.svc.cluster.local:4433/mcp.
+# The kagent controller (ai-system) reconciles the nogon-mcp
+# RemoteMCPServer and dials Nogon's MCP endpoint (initialize + tools/list,
+# the Accepted gate) at http://nogon.nogon.svc.cluster.local:4433/mcp.
 # Cross-namespace ClusterIP precedent (allow-ingress-from-kritika,
 # allow-ingress-from-mindwtr-cloud in policies/infra/ai-system.yaml): the
-# forward request into the hister pods is granted here, scoped to the kagent
+# forward request into the nogon pods is granted here, scoped to the kagent
 # controller pods; the reverse-NAT'd reply lands at the kagent controller
-# pods attributed to the hister pods and is allowed by
-# allow-ingress-from-hister-mcp in policies/infra/ai-system.yaml.
+# pods attributed to the nogon pods and is allowed by
+# allow-ingress-from-nogon-mcp in policies/infra/ai-system.yaml.
 apiVersion: cilium.io/v2
 kind: CiliumNetworkPolicy
 metadata:
   name: allow-ingress-from-kagent
-  namespace: hister
+  namespace: nogon
 spec:
   endpointSelector: {}
   ingress:
@@ -154,18 +154,18 @@ spec:
             - port: "4433"
               protocol: TCP
 ---
-# Hister stores its index in the cnpg-hister Postgres cluster (cnpg-system,
+# Nogon stores its index in the cnpg-hister Postgres cluster (cnpg-system,
 # the cnpg-hister-rw Service, :5432). Forward direction: egress to the
 # instance pods (they carry the cnpg.io/cluster label, matched here like
 # the ai-system precedent).
 # (The return path is allowed by allow-ingress-from-postgres below; the
-# cnpg-system-side ingress grant is the hister entry in
+# cnpg-system-side ingress grant is the nogon entry in
 # allow-ingress-from-apps in policies/infra/cnpg-system.yaml.)
 apiVersion: cilium.io/v2
 kind: CiliumNetworkPolicy
 metadata:
   name: allow-egress-to-postgres
-  namespace: hister
+  namespace: nogon
 spec:
   endpointSelector: {}
   egress:
@@ -180,7 +180,7 @@ spec:
 ---
 # Return path for the postgres dial. Like the CNPG precedent in
 # policies/infra/ai-system.yaml, the cnpg-hister-rw Service VIP
-# reverse-NATs SYN,ACK, so the reply arrives at the hister pods attributed
+# reverse-NATs SYN,ACK, so the reply arrives at the nogon pods attributed
 # to the cnpg pod identity and would be dropped by the implicit
 # default-deny here after the first round-trip. No toPorts: the reply lands
 # on the client's ephemeral port.
@@ -188,7 +188,7 @@ apiVersion: cilium.io/v2
 kind: CiliumNetworkPolicy
 metadata:
   name: allow-ingress-from-postgres
-  namespace: hister
+  namespace: nogon
 spec:
   endpointSelector: {}
   ingress:
@@ -197,7 +197,7 @@ spec:
             k8s:io.kubernetes.pod.namespace: cnpg-system
             cnpg.io/cluster: cnpg-hister
 ---
-# PocketID OIDC sign-in: hister's generic "oidc" OAuth provider dials the
+# PocketID OIDC sign-in: nogon's generic "oidc" OAuth provider dials the
 # public IdP FQDN https://id.biggs.dog for discovery
 # (/.well-known/openid-configuration) and the token + userinfo endpoints.
 # In-cluster the FQDN resolves via split-horizon DNS to the
@@ -209,7 +209,7 @@ apiVersion: cilium.io/v2
 kind: CiliumNetworkPolicy
 metadata:
   name: allow-egress-oidc
-  namespace: hister
+  namespace: nogon
 spec:
   endpointSelector: {}
   egress:
@@ -237,10 +237,10 @@ spec:
               protocol: TCP
 ---
 # Return path for the OIDC dial: the wildcard-biggs-dog VIP reverse-NATs
-# SYN,ACK, so replies arrive at the hister pods attributed to the gateway
+# SYN,ACK, so replies arrive at the nogon pods attributed to the gateway
 # data-plane pod identity and would be dropped by the implicit default-deny
 # here after the first round-trip. No toPorts: the reply lands on the
-# hister pod's ephemeral port (same shape as allow-ingress-from-embeddings).
+# nogon pod's ephemeral port (same shape as allow-ingress-from-embeddings).
 # Leg 1 is the legacy data plane (the app.kubernetes.io/name:
 # wildcard-biggs-dog selector proven in policies/apps/auth.yaml egress);
 # leg 2 is the 1.x train (gateway-class-name, mirrored from
@@ -249,7 +249,7 @@ apiVersion: cilium.io/v2
 kind: CiliumNetworkPolicy
 metadata:
   name: allow-ingress-from-oidc-gateway
-  namespace: hister
+  namespace: nogon
 spec:
   endpointSelector: {}
   ingress:

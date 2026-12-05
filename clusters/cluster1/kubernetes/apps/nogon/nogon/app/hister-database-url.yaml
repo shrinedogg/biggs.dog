@@ -1,11 +1,11 @@
 ---
-# DSN for Hister's external Postgres (the cnpg-hister CNPG cluster, database
-# "hister"). 1Password item hister-user-password (biggs-dog vault: username +
+# DSN for Nogon's external Postgres (the cnpg-hister CNPG cluster, database
+# "nogon"). 1Password item hister-user-password (biggs-dog vault: username +
 # password — the CNPG bootstrap credential, created by the operator
 # post-merge, same as hister-access-token) is templated into a libpq
 # key=value DSN for HISTER__SERVER__DATABASE.
 #
-# The key=value form (not a bare postgres:// URL) is what Hister's code
+# The key=value form (not a bare postgres:// URL) is what Nogon's code
 # expects: it selects Postgres only when the database value contains "=",
 # otherwise the value is treated as a SQLite filename.
 #
@@ -17,9 +17,9 @@ apiVersion: external-secrets.io/v1
 kind: ExternalSecret
 metadata:
   name: hister-database-url
-  namespace: hister
+  namespace: nogon
   labels:
-    app.kubernetes.io/name: hister
+    app.kubernetes.io/name: nogon
 spec:
   refreshInterval: 1h
   secretStoreRef:
