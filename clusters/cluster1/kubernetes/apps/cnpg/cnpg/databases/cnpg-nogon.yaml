@@ -56,8 +56,11 @@ spec:
   storage:
     storageClass: host-path
     size: 5Gi
+  plugins:
+  - name: barman-cloud.cloudnative-pg.io
+    isWALArchiver: true
+    parameters:
+      barmanObjectName: barman-object-store
   postgresql:
     extensions:
       - name: pgvector
-    parameters:
-      archive_mode: "off"
