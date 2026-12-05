@@ -92,8 +92,10 @@ spec:
             # below). MEASURED on the first boot, 2026-12-05 15:11Z
             # (PR #951): "Model loading took 12.55 GiB memory and 450.21
             # seconds" per TP worker, so 12.55 GiB on each card (the
-            # previous 27B dense checkpoint used ~8.75 GiB per card). That
-            # matches the checkpoint arithmetic: ~25.5 GB on both cards.
+            # previous 27B dense checkpoint used ~8.75 GiB per card). 2 x
+            # 12.55 GiB = 25.1 GiB (~26.9 GB) measured, against ~25.5 GB
+            # (~23.7 GiB) from the checkpoint arithmetic: the log reads
+            # ~1.4 GB above the raw tensor bytes.
             # Quantization is AUTO-DETECTED from the checkpoint's
             # quantization_config (modelopt_fp4) -- do NOT pass
             # --quantization.
