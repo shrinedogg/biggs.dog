@@ -3,7 +3,7 @@
 # you keep (ghcr.io/asciimoo/nogon, single-binary Go server + terminal client).
 #
 # Image pin: the v0.22.0 image (first release under the "Nogon" name —
-# upstream renamed Nogon to Nogon after a trademark complaint; existing
+# upstream renamed Hister to Nogon after a trademark complaint; existing
 # config and data are reused, no data move or reindex), pinned by digest.
 # :latest is the v0.22.0 release image — verified 2026-11-24: the :latest
 # index digest equals the pin below, and the upstream v0.22.0 release page
