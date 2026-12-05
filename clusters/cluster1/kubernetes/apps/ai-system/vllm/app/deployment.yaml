@@ -173,15 +173,16 @@ spec:
             # 262144, unchanged. Qwen4's native window is 1,048,576; it is
             # NOT raised in this swap: the largest observed exa-agent session
             # was ~164K tokens, and one 1M-token sequence would pin ~15.8
-            # GiB of KV (measured: 15.8 KiB per token, 53% of the pool). The
-            # upstream recipe's --max-model-len auto is not used because it
-            # derives the window from free VRAM at startup; the limit stays
-            # explicit. Raising it to 1048576 fits the measured pool (29.9
-            # GiB) and is a one-line follow-up, untested under load. vLLM v1
-            # HARD-FAILS startup if the pool cannot hold one full
-            # max-model-len sequence; if that happens, the EngineCore
-            # ValueError in `kubectl logs --previous` states the measured
-            # ceiling -- set this to that number, do NOT raise util.
+            # GiB of KV across both cards (measured: 15.8 KiB per token
+            # across both cards, 53% of the pool). The upstream recipe's
+            # --max-model-len auto is not used because it derives the window
+            # from free VRAM at startup; the limit stays explicit. Raising it
+            # to 1048576 fits the measured pool (29.9 GiB) and is a one-line
+            # follow-up, untested under load. vLLM v1 HARD-FAILS startup if
+            # the pool cannot hold one full max-model-len sequence; if that
+            # happens, the EngineCore ValueError (kubectl logs --previous)
+            # states the measured ceiling -- set this to that number, do NOT
+            # raise util.
             - --max-model-len=262144
             # 0.92 per card (~29.4GB reserved of 32.6GB, ~3GB free each).
             # Deliberately BELOW the old single-card 0.96 ceiling: with two
