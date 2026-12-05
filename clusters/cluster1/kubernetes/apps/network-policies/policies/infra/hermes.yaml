@@ -390,7 +390,7 @@ spec:
 # ClusterIP: the egress grant below is evaluated against the pod identity
 # (Cilium DNATs the ClusterIP to the pod); the return path is allowed on
 # both sides — here (allow-ingress-from-flux-schema-mcp) and in ai-system.yaml
-# (allow-ingress-from-hermes-MCP), per the allow-egress-to-vllm /
+# (allow-ingress-from-hermes-mcp), per the allow-egress-to-vllm /
 # allow-ingress-from-vllm precedent.
 apiVersion: cilium.io/v2
 kind: CiliumNetworkPolicy
