@@ -1,0 +1,71 @@
+---
+# External HTTPS route for the GLM (Z.ai) OpenAI-compatible API via
+# agentgateway. Endpoint: https://glm.biggs.dog/v1 (internal LAN-only
+# gateway, TLS at the edge). Placed on agentgateway1x-canary (the 1.7.0
+# canary Gateway), NOT wildcard-biggs-dog: the WAN VIP 192.168.6.7 is the
+# only UDM-forwarded address, so the public path 404s while k8s-gateway
+# answers glm.biggs.dog with the canary Service's UDM-assigned VIP for LAN
+# clients (192.168.6.8, the same VIP mistral.biggs.dog resolves to; the
+# canary Gateway has no pinned spec.addresses, so read the VIP from the
+# canary Service EXTERNAL-IP after reconcile).
+#
+# DNS companion step (NOT in this repo): the glm.biggs.dog record must
+# carry an A record pointing at the canary VIP, same as mistral.biggs.dog.
+# As of 2026-12-06 the name resolved only to stale AAAA records
+# (2a06:98c1:3120::2 / 2a06:98c1:3121::2) that reach the legacy 0.12.0
+# data plane, which answers "route not found" because no route on that
+# plane serves the glm.biggs.dog hostname. Until the record is fixed,
+# clients that resolve the name to those AAAA records bypass this route
+# entirely; LAN clients pinned to the canary VIP (or using the A record
+# once added) reach it.
+#
+# Client authentication is required (model-api-key-glm AgentgatewayPolicy,
+# dual-accept since the PocketID model-routes migration PR-1): send EITHER
+#   - a PocketID OIDC JWT for this route's audience
+#     (https://glm.biggs.dog; mint via client_credentials at
+#     https://id.biggs.dog/api/oidc/token with resource=https://glm.biggs.dog;
+#     the gateway validates iss/JWKS/aud/exp in-process). The token refresher
+#     (pocketid-model-jwt-refresher) already mints and mounts short-lived
+#     JWTs for this exact audience (Secret pocketid-model-jwt, key glm), so
+#     machine callers need no refresher change; or
+#   - the legacy static model-route token from the model-api-keys Secret
+#     (ExternalSecret from the 1Password item agentgateway-model-api-key,
+#     shared with the minimax route; retired by migration PR-3 after PR-2).
+# Both are distinct from the Z.ai provider key, which the backend uses
+# upstream (Secret zai-api-key) and never reaches clients.
+#
+# Usage:
+#   curl https://glm.biggs.dog/v1/chat/completions \
+#     -H 'Content-Type: application/json' \
+#     -H 'Authorization: Bearer <pocketid-jwt-or-static-token>' \
+#     -d '{"model":"glm-5.3-flash","messages":[{"role":"user","content":"hi"}]}'
+apiVersion: gateway.networking.k8s.io/v1
+kind: HTTPRoute
+metadata:
+  name: glm
+  namespace: ai-system
+spec:
+  hostnames:
+    - glm.biggs.dog
+  parentRefs:
+    # Attached to the 1.7.0 canary Gateway (issues #821/#748) because the
+    # legacy 0.12.0 data plane on internal-biggs-dog cannot execute the
+    # dual-accept jwtAuthentication + apiKeyAuthentication CEL policy.
+    # Single parentRef so k8s-gateway answers glm.biggs.dog exclusively
+    # with the 1.x VIP.
+    - name: agentgateway1x-canary
+      namespace: networking
+  rules:
+    - backendRefs:
+        - name: glm
+          group: agentgateway.dev
+          kind: AgentgatewayBackend
+      matches:
+        - path:
+            type: PathPrefix
+            value: /
+      # LLM requests can run for minutes; same generous timeouts as the
+      # mistral route.
+      timeouts:
+        request: 600s
+        backendRequest: 600s
