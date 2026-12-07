@@ -300,7 +300,7 @@ See [`.rules`](.rules) for agent selection by task domain and live invocability 
 
 Secrets follow a three-tier model:
 
-1. **SOPS with age encryption** - Git-committed secrets (Cilium policies, app defaults, and 1Password Connect credentials/token). Configured in `.sops.yaml`.
+1. **SOPS with age encryption** - Git-committed secrets (the four `onepassword-connect-*.yaml` files holding the 1Password Connect credentials and API token, under `clusters/*/kubernetes/apps/external-secrets/`). Configured in `.sops.yaml`.
 2. **External Secrets + 1Password** - Runtime secrets from 1Password vaults via 1Password Connect (the `connect` chart on both clusters).
 3. **cert-manager** - Automatic certificate issuance and renewal (ACME Let's Encrypt, CA issuer).
 
