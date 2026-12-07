@@ -122,7 +122,7 @@ Both clusters run **Cilium** as the CNI (replaces kube-proxy) and **Gateway API*
 
 Secrets follow a three-tier model:
 
-1. **SOPS + age** - Git-encrypted secrets (for config that can be committed, e.g., Cilium policies, app defaults).
+1. **SOPS + age** - Git-encrypted secrets (the four `onepassword-connect-*.yaml` files under `clusters/*/kubernetes/apps/external-secrets/`, holding the 1Password Connect credentials and API token). Cilium policies and app defaults are plain YAML, not SOPS-encrypted.
 2. **External Secrets + 1Password** - Runtime secrets synced from 1Password vaults (External Secrets with the 1Password Connect chart).
 3. **cert-manager** - Automatic certificate issuance and renewal (ACME Let's Encrypt, CA issuer for self-signed).
 
