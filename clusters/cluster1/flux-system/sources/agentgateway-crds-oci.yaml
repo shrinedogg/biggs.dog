@@ -9,12 +9,14 @@ spec:
   url: oci://ghcr.io/agentgateway/charts/agentgateway-crds
   ref:
     # Bumped 0.0.0-alpha.a655af15 -> v1.7.0 for the 1.x train cutover
-    # (issues #745/#747). Additive: adds the agentgatewaymodels CRD; all
-    # fields biggs.dog uses are unchanged. Safe for the legacy v2.2.1
-    # controller (same v1alpha1, superset schema) and safe to keep during
-    # any controller rollback. See docs/agentgateway-1x-migration/02.
+    # (issues #745/#747). Safety claims verified for v1.7.0 only: additive
+    # (adds the agentgatewaymodels CRD), all fields biggs.dog uses
+    # unchanged, same v1alpha1 superset schema, so safe for the legacy
+    # v2.2.1 controller and safe to keep during any controller rollback.
+    # See docs/agentgateway-1x-migration/02.
     # Bumped v1.7.0 -> v1.8.1 with the canary controller (version currency).
     # v1.8.1 is the correct CRD target: it fixes the Flux deploy issue that
-    # the v1.8.0 CRD chart had. Cluster-scoped and shared with the legacy
-    # controller; v1.8.1 CRD safety for the legacy v2.2.1 train is unverified.
+    # the v1.8.0 CRD chart had. The v1.8.1 CRD schema is NOT verified
+    # against legacy v2.2.1 usage (the CRDs are cluster-scoped and shared
+    # with the legacy controller).
     tag: "v1.8.1"
