@@ -44,8 +44,8 @@ spec:
       extraEnv:
         # 1.x controllers read AGW_* only; the legacy
         # KGW_ENABLE_GATEWAY_API_EXPERIMENTAL_FEATURES is a silent no-op.
-        # The 1.x default is true; set explicitly to preserve intent.
-        AGW_ENABLE_EXPERIMENTAL_GATEWAY_API_FEATURES: "true"
+        # Removed upstream in v1.8.0 (agentgateway/agentgateway#4281);
+        # experimental Gateway API features are always enabled in 1.8.x.
     # Same hardening as the production HelmRelease. Kept explicit because
     # omitting securityContext would make the 1.8.1 chart inject a stricter
     # default (runAsNonRoot, readOnlyRootFilesystem) that the legacy release
