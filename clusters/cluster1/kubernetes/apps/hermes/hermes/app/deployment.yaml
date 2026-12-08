@@ -76,19 +76,19 @@ spec:
               type: RuntimeDefault
       containers:
         - name: gateway
-          # Custom build from github.com/shrinedogg/hermes-agent branch
-          # build/dockerhub-catalog-harness2 @ 4aa78e93 (catalog-harness2
-          # tree = upstream main 2026-11-12 sync, e0d4c3a3):
-          # 0.23.0-generation core (release base v2026.9.24) + the harness2
-          # plugin catalog entry (plugin-catalog/harness2.yaml) + harness2
-          # vendored (plugins-vendor/harness2 @ shrinedogg/harness2-hermes
-          # 51acf02, the catalog pin) which the image seeds into
-          # $HERMES_HOME/plugins on first boot (never overwriting an
-          # existing install).
-          # Built by GH run 43280215151 on the self-hosted cluster0-hermes
-          # runner (2026-11-12, success); digest pinned from the Docker Hub
-          # tag manifest (oci image index, amd64).
-          image: docker.io/shrinedogg/hermes-agent:catalog-harness2-4aa78e9@sha256:6c1549f62fd65e036099c88c85a121c344fac938cb10fb4207bd53616a68ff60
+          # Upstream release image NousResearch/hermes-agent v1.0.0 (tag
+          # commit 2e0157dd), replacing the custom shrinedogg/hermes-agent
+          # catalog-harness2-4aa78e9 build. That build vendored the harness2
+          # plugin; the install on the PVC ($HERMES_HOME/plugins/harness2)
+          # is what loads now; the image no longer seeds it.
+          # Digest = the registry image index, cross-checked two ways (Docker
+          # Hub tag record == sha256 of the fetched index bytes).
+          # Boot contract verified against the v1.0.0 source tree: same
+          # /opt/hermes/docker/entrypoint-dispatch.sh -> s6-overlay /init (no
+          # command override), ENV HERMES_HOME=/opt/data, root launch with an
+          # s6-setuidgid drop to hermes, dashboard default port 9119
+          # (docker/s6-rc.d/dashboard/run).
+          image: docker.io/nousresearch/hermes-agent:v1.0.0@sha256:0e964bd756f03328d591d12e5457259fdc494f014defc800dfe36798f9d392a8
           env:
             # Dashboard on, bound 0.0.0.0 by image default; public URL pinned
             # so the OIDC redirect URI = https://hermes.biggs.dog/auth/callback.
@@ -112,6 +112,19 @@ spec:
             - name: http-dashboard
               containerPort: 9119
               protocol: TCP
+          # startupProbe: s6 starts the dashboard service only after
+          # /etc/cont-init.d finishes, and the v1.0.0 boot tree can hold there
+          # for minutes on the first start (config-schema migration, dependency
+          # generation refresh, default-plugin install pass bounded at 300 s:
+          # docker/stage2-hook.sh `default_plugins ensure --timeout 300`).
+          # Liveness stays off until the port first answers, so a slow first
+          # boot is not killed as a wedged listener (measured ~22 s from
+          # container start to dashboard up on the previous image).
+          startupProbe:
+            tcpSocket:
+              port: http-dashboard
+            periodSeconds: 10
+            failureThreshold: 45
           # tcpSocket probes: every /api/ route is session-token gated, so an
           # HTTP probe would fight the auth gate; s6 restarts the gateway if
           # the process dies, liveness only catches a wedged listener.
@@ -142,7 +155,7 @@ spec:
               type: RuntimeDefault
           # NOTE: image boots as root and drops privileges in the entrypoint
           # (s6 + setuid), so runAsNonRoot is NOT set (would break boot).
-          # Boot contract for the pinned image (hermes-agent v2026.9.24;
+          # Boot contract for the pinned image (hermes-agent v1.0.0;
           # all caps PSA-baseline-legal, verified vs k8s v1.36.0):
           #   SETUID/SETGID - s6 entrypoint drops root -> hermes (setuidgid)
           #   CHOWN         - stage2 hands /opt/data (PVC) to hermes and the
