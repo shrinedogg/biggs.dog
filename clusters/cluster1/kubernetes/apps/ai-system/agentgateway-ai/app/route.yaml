@@ -51,6 +51,12 @@ spec:
     # Single parentRef so k8s-gateway answers minimax.biggs.dog exclusively
     # with the 1.x VIP.
     - name: agentgateway1x-canary
+#
+# Known limitation: the 1.7.0 data plane still carries the non-streaming
+# array-content parser bug (agentgateway#3729, merged after v1.7.0; repo
+# issue #751) in the Completions handler /v1/chat/completions rides.
+# /v1/models is Passthrough and never exercises it: probe a NON-streaming
+# chat completion after the merge, not just /v1/models.
       namespace: networking
   rules:
     - backendRefs:
