@@ -79,8 +79,10 @@ spec:
           # Upstream release image NousResearch/hermes-agent v1.0.0 (tag
           # commit 2e0157dd), replacing the custom shrinedogg/hermes-agent
           # catalog-harness2-4aa78e9 build. That build vendored the harness2
-          # plugin; the install on the PVC ($HERMES_HOME/plugins/harness2)
-          # is what loads now; the image no longer seeds it.
+          # plugin @ shrinedogg/harness2-hermes 51acf02 (2026-11-05); the
+          # install on the PVC ($HERMES_HOME/plugins/harness2) is what loads
+          # now; the image no longer seeds it. Upstream v1.0.0's own catalog
+          # pins harness2 @ ab03ab81 (2026-11-17) — newer than the PVC install.
           # Digest = the registry image index, cross-checked two ways (Docker
           # Hub tag record == sha256 of the fetched index bytes).
           # Boot contract verified against the v1.0.0 source tree: same
