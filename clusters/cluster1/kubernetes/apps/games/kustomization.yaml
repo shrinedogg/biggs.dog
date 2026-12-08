@@ -5,5 +5,5 @@ resources:
   # Pre Flux-Kustomizations
   - ./namespace.yaml
   # Flux-Kustomizations
-  - ./windrose/ks.yaml
+  # - ./windrose/ks.yaml
   - ./romestead/ks.yaml
