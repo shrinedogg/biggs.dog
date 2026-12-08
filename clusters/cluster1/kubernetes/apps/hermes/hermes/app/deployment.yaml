@@ -91,6 +91,9 @@ spec:
           # s6-setuidgid drop to hermes, dashboard default port 9119
           # (docker/s6-rc.d/dashboard/run).
           image: docker.io/nousresearch/hermes-agent:v1.0.0@sha256:0e964bd756f03328d591d12e5457259fdc494f014defc800dfe36798f9d392a8
+          # NOTE: the 54→57 first-boot migration drops delegation.max_iterations (it
+          # equaled the 0.23-generation default, not v1.0.0's): v1.0.0 subagents then
+          # run uncapped — re-pin delegation.max_iterations in config.yaml for a cap.
           env:
             # Dashboard on, bound 0.0.0.0 by image default; public URL pinned
             # so the OIDC redirect URI = https://hermes.biggs.dog/auth/callback.
