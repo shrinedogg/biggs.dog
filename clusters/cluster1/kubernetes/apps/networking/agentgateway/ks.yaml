@@ -47,7 +47,9 @@ spec:
     labels:
       app.kubernetes.io/name: *app
   path: ./clusters/cluster1/kubernetes/apps/networking/agentgateway/app
-  prune: false
+  # prune: true retires live objects whose manifests are removed from Git.
+  # This app orphaned the legacy HelmRelease + canary Gateway under prune:false.
+  prune: true
   sourceRef:
     kind: GitRepository
     name: flux-system
