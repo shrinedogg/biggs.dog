@@ -1,11 +1,23 @@
 ---
 # External HTTPS route for the MiniMax OpenAI-compatible API via agentgateway.
 # Endpoint: https://minimax.biggs.dog/v1 (internal LAN-only gateway, TLS at
-# the edge). Placed on internal-biggs-dog, NOT wildcard-biggs-dog: the WAN
-# VIP 192.168.6.7 is the only UDM-forwarded address, so the public path 404s
-# while k8s-gateway answers minimax.biggs.dog with 192.168.6.15 for LAN
-# clients (the split-horizon answer is derived from this route's parent
-# Gateway).
+# the edge). Placed on agentgateway1x-canary (the 1.7.0 canary Gateway),
+# like the mistral and glm routes: the legacy 0.12.0 data plane on
+# internal-biggs-dog cannot execute the dual-accept jwtAuthentication +
+# apiKeyAuthentication CEL policy. That failure was observed live on
+# 2026-12-08 while this route sat on the legacy plane: every credential
+# class was rejected (valid PocketID JWT -> 401 "api key authentication
+# failure: invalid credentials", valid static model-api-keys token -> 403
+# "authorization failed", no credential -> 401 "api key authentication
+# failure: no API Key found"), while the identical policy shape on the
+# canary serves mistral and glm with 200s. The WAN VIP 192.168.6.7 is the
+# only UDM-forwarded address, so the public path 404s while k8s-gateway
+# answers minimax.biggs.dog with the canary VIP (192.168.6.8, the same VIP
+# mistral and glm resolve to) for LAN clients; the split-horizon answer
+# follows this route's parent Gateway. Verify after Flux sync that the
+# minimax.biggs.dog record answers with the canary VIP; if it is statically
+# pinned to the old 192.168.6.15 answer, repoint it (same companion step
+# as the 2026-12-06 glm record).
 #
 # Client authentication is required (model-api-key AgentgatewayPolicy,
 # dual-accept since the PocketID model-routes migration PR-1): send EITHER
@@ -33,7 +45,18 @@ spec:
   hostnames:
     - minimax.biggs.dog
   parentRefs:
-    - name: internal-biggs-dog
+    # Attached to the 1.7.0 canary Gateway (issues #821/#748) because the
+    # legacy 0.12.0 data plane on internal-biggs-dog cannot execute the
+    # dual-accept jwtAuthentication + apiKeyAuthentication CEL policy.
+    # Single parentRef so k8s-gateway answers minimax.biggs.dog exclusively
+    # with the 1.x VIP.
+    - name: agentgateway1x-canary
+#
+# Known limitation: the 1.7.0 data plane still carries the non-streaming
+# array-content parser bug (agentgateway#3729, merged after v1.7.0; repo
+# issue #751) in the Completions handler /v1/chat/completions rides.
+# /v1/models is Passthrough and never exercises it: probe a NON-streaming
+# chat completion after the merge, not just /v1/models.
       namespace: networking
   rules:
     - backendRefs:
