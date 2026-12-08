@@ -13,4 +13,8 @@ spec:
     # fields biggs.dog uses are unchanged. Safe for the legacy v2.2.1
     # controller (same v1alpha1, superset schema) and safe to keep during
     # any controller rollback. See docs/agentgateway-1x-migration/02.
-    tag: "v1.7.0"
+    # Bumped v1.7.0 -> v1.8.1 with the canary controller (version currency).
+    # v1.8.1 is the correct CRD target: it fixes the Flux deploy issue that
+    # the v1.8.0 CRD chart had. Cluster-scoped and shared with the legacy
+    # controller; v1.8.1 CRD safety for the legacy v2.2.1 train is unverified.
+    tag: "v1.8.1"
