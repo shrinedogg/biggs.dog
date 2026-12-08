@@ -23,7 +23,7 @@ spec:
   addresses:
     - type: IPAddress
       value: 192.168.6.15
-  gatewayClassName: agentgateway
+  gatewayClassName: agentgateway-canary
   listeners:
     - hostname: "*.biggs.dog"
       name: internal-wildcard-http
