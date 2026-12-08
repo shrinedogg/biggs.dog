@@ -55,9 +55,11 @@ spec:
     # Known limitation: a non-streaming array-content parser bug
     # (agentgateway#3729, repo issue #751) affected the Completions handler
     # that /v1/chat/completions rides; /v1/models is Passthrough and never
-    # exercises it. The fix landed after v1.7.0; confirm it is in the pinned
-    # 1.x version, and probe a NON-streaming chat completion (not just
-    # /v1/models) after the cutover.
+    # exercises it. The fix (agentgateway#3729, merged 2026-11-03) is in the
+    # pinned v1.8.1 data plane (the canary OCIRepository tag; the merge commit
+    # is an ancestor of the v1.8.1 release), so the live check alone remains:
+    # probe a NON-streaming chat completion (not just /v1/models) after the
+    # cutover.
     - name: internal-biggs-dog
       namespace: networking
   rules:
