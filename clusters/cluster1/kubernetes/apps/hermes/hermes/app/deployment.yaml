@@ -155,7 +155,7 @@ spec:
             allowPrivilegeEscalation: false
             capabilities:
               drop: ["ALL"]
-              add: ["SETUID", "SETGID", "CHOWN", "DAC_OVERRIDE"]
+              add: ["SETUID", "SETGID", "CHOWN", "DAC_OVERRIDE", "FOWNER"]
             seccompProfile:
               type: RuntimeDefault
           # NOTE: image boots as root and drops privileges in the entrypoint
@@ -169,6 +169,23 @@ spec:
           #                   under /run
           #   DAC_OVERRIDE  - root s6-supervise/s6-svlisten operate the
           #                   hermes-owned trees and PVC state
+          #   FOWNER        - /etc/cont-init.d/02-reconcile-profiles chowns
+          #                   /run/hermes-service to hermes and THEN chmods it
+          #                   0755 under `set -e`. Without CAP_FOWNER root is
+          #                   no longer the owner at the chmod and the hook
+          #                   dies with "chmod: changing permissions of
+          #                   '/run/hermes-service': Operation not permitted"
+          #                   (exit 1) BEFORE it runs hermes_cli.container_boot,
+          #                   so no gateway-<profile> slot is ever registered
+          #                   and every gateway ensure fails with
+          #                   service_manager_unavailable (observed live
+          #                   2026-12-08 on the v1.0.0 pod: dashboard up on
+          #                   9119, no gateway slot, 127.0.0.1:8642 refused).
+          #                   The same sequence exists in the pre-v1.0.0 fork
+          #                   build, which only worked because the slot was
+          #                   registered by a manual `hermes gateway start`.
+          #                   FOWNER is in the PSA baseline allow-list, so the
+          #                   namespace's enforce=baseline still admits it.
           # Tradeoff: container root can bypass file perms on mounted
           # volumes (can read hermes-owned 0600 runtime state). Accepted
           # 2026-11-07 for this single-user LAN cluster. The container env
