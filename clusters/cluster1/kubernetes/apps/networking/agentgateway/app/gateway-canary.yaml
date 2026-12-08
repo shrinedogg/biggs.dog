@@ -1,6 +1,6 @@
 # Canary Gateway for the agentgateway 1.x train cutover (issues #745/#748).
 #
-# Served by the 1.7.0 canary controller (GatewayClass agentgateway-canary).
+# Served by the 1.8.1 canary controller (GatewayClass agentgateway-canary).
 # One TLS listener on the *.biggs.dog wildcard so canary-attached routes keep
 # their real hostnames (zot.biggs.dog, mindwtr.biggs.dog): Gateway API only
 # attaches a route when the route hostname matches the listener hostname, and
