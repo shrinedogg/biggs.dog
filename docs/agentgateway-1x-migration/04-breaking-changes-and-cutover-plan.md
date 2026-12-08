@@ -324,10 +324,16 @@ Issue #704 fail-closed proof (safe, canary-scoped, no production secret touched)
 
 Retirement: the canary Gateway and the two extra parentRefs are removed in the cutover
 commit (section 4, step 4d), i.e. after cutover and only after the full post-cutover
-route verification sweep passes. The canary HelmRelease is NOT deleted then: it becomes
-the permanent 1.x controller (optionally rebranded in a follow-up commit, section 4
-step 6). The canary and the legacy CRD tag are retained until all verification gates
-pass, per the standing convention.
+route verification sweep passes. The three model routes that are canary-only today
+(ai-system/minimax, ai-system/mistral, ai-system/glm; mistral PR #824, glm PR #959,
+minimax PR #962) must have their single parentRef repointed from agentgateway1x-canary
+to their production Gateway internal-biggs-dog in that same commit B: all three are
+LAN-only routes (wildcard-biggs-dog serves the public hostnames), and step 1 has
+already flipped the production Gateways to class agentgateway-canary, so the repointed
+routes stay on the 1.x controller. The canary HelmRelease is NOT deleted then: it
+becomes the permanent 1.x controller (optionally rebranded in a follow-up commit,
+section 4 step 6). The canary and the legacy CRD tag are retained until all
+verification gates pass, per the standing convention.
 
 ## 4. Cutover sequence
 
@@ -361,8 +367,16 @@ Commit B (the cutover, one commit so it is a single git revert):
 3. Manual, same window: kubectl -n networking delete gatewayclass agentgateway (the
    legacy-created class; not in the repo, so it cannot be a git delete). This prevents the
    legacy controller from re-adopting anything during the rollout.
-4. Delete the canary Gateway (app/gateway-canary.yaml) and revert the zot and mindwtr
-   HTTPRoutes to their single original parentRef. All in commit B.
+4. Delete the canary Gateway (app/gateway-canary.yaml), revert the zot and mindwtr
+   HTTPRoutes to their single original parentRef, and repoint the three canary-only
+   model routes (ai-system/minimax, ai-system/mistral, ai-system/glm; mistral PR #824,
+   glm PR #959, minimax PR #962) from agentgateway1x-canary to their production
+   Gateway internal-biggs-dog (all three are LAN-only routes; wildcard-biggs-dog
+   serves the public hostnames). The three routes have the canary as their only
+   parentRef today, so deleting the canary Gateway without the repoint would detach
+   them and stop answering minimax/mistral/glm.biggs.dog. Step 1 has already flipped
+   the production Gateways to class agentgateway-canary, so the repointed routes stay
+   on the 1.x controller. All in commit B.
 5. Wait for Flux reconciliation, then read back live state (never infer from YAML):
    - Both Gateways: all listeners Accepted=True, Programmed=True, ResolvedRefs=True,
      Conflicted=False; attachedRoutes counts match pre-cutover (wildcard listener 18,
@@ -376,10 +390,11 @@ Commit B (the cutover, one commit so it is a single git revert):
        BackendTLSPolicy SNI), kagent UI (SSO redirect), livekit, matrix (sable,
        continuwuity + .well-known), silo (X-Forwarded-Proto set still applied), renovate,
        rook-ceph, biggs.dog apex.
-     * LAN-only: minimax + mistral (model token, expect upstream behavior, e.g. 401 from
-       the provider with a bad token and success with the good one), vllm (/v1/models
-       with kagent-vllm key), embeddings (silo path), mcp (mcp.biggs.dog initialize +
-       one tools/call with the Pocket-ID token), mindwtr /health + /v1 + PWA SSO redirect.
+     * LAN-only: the three repointed canary-only routes minimax + mistral + glm (model
+       token, expect upstream behavior, e.g. 401 from the provider with a bad token and
+       success with the good one), vllm (/v1/models with kagent-vllm key), embeddings
+       (silo path), mcp (mcp.biggs.dog initialize + one tools/call with the Pocket-ID
+       token), mindwtr /health + /v1 + PWA SSO redirect.
      * actors: model-actors-minimax/glm/vllm on 8443/8444/8445 with the shared model
        token (http://internal-biggs-dog.networking.svc.cluster.local:84xx/v1/models),
        Host-rewrite catch-all behavior intact.
