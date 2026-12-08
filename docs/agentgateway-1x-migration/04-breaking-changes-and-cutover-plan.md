@@ -323,7 +323,7 @@ Issue #704 fail-closed proof (safe, canary-scoped, no production secret touched)
 - Delete both throwaway objects.
 
 Retirement: the canary Gateway and the two extra parentRefs are removed in the cutover
-commit (section 4, step 4d), i.e. after cutover and only after the full post-cutover
+commit (section 4, step 4), i.e. after cutover and only after the full post-cutover
 route verification sweep passes. The three model routes that are canary-only today
 (ai-system/minimax, ai-system/mistral, ai-system/glm; mistral PR #824, glm PR #959,
 minimax PR #962) must have their single parentRef repointed from agentgateway1x-canary
