@@ -34,7 +34,9 @@ spec:
         #    envFrom surface).
         #    Token is stripped from the stored remote URL afterwards.
         - name: vault-clone
-          image: docker.io/alpine/git:v2.56.1
+          # Digest = the registry image index, cross-checked two ways (Docker
+          # Hub tag record == sha256 of the fetched index bytes).
+          image: docker.io/alpine/git:v2.56.1@sha256:e4b3f90659bd0bb4f68a3ebbefe976ec5d7b65e9299ec7f11448ecb876b719ec
           command:
             - /bin/sh
             - -c
