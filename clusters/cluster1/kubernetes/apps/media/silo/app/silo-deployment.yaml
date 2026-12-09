@@ -41,7 +41,7 @@ spec:
       # would silently fail to chown.
       initContainers:
         - name: silo-data-migrate
-          image: ghcr.io/silo-server/silo-server:latest@sha256:d9d76a5fb972b0e3188c1882492d69b212229309449f0c7dcddca1bfc4394ddb
+          image: ghcr.io/silo-server/silo-server:build-3366@sha256:0915961ff24164e5017696e21eefe966906ab93903468b8ddb84b25fa3f8bdfe
           imagePullPolicy: Always
           command:
             - /bin/sh
@@ -94,7 +94,8 @@ spec:
           # either one stops /init. s6 then drops the silo SERVICE process to
           # PUID/PGID 911. Keep allowPrivilegeEscalation:false + drop ALL,
           # but add CHOWN/FOWNER/SETUID/SETGID: the /init stage-1 scripts
-          # need them (verified against build-1969, #737) - usermod -aG
+          # need them (verified against build-1969, #737; the deployed pin
+          # is build-3366) - usermod -aG
           # rewrites /etc/gshadow (CHOWN), s6-applyuidgid setgroups before
           # the uid drop (SETGID/SETUID), install/chown own the service
           # dirs (CHOWN/FOWNER). s6 then drops every service to its own
@@ -106,7 +107,7 @@ spec:
           # /config/.silo-owner then persists on the PVC and the image's
           # ownership walk runs once instead of re-walking ~300k artwork
           # files on every pod recreation.
-          image: ghcr.io/silo-server/silo-server:latest@sha256:d9d76a5fb972b0e3188c1882492d69b212229309449f0c7dcddca1bfc4394ddb
+          image: ghcr.io/silo-server/silo-server:build-3366@sha256:0915961ff24164e5017696e21eefe966906ab93903468b8ddb84b25fa3f8bdfe
           imagePullPolicy: Always
           securityContext:
             allowPrivilegeEscalation: false
