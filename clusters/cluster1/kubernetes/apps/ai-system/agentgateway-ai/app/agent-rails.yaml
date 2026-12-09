@@ -1,0 +1,201 @@
+---
+# Agent "rails" policy pack: bounds what a runaway or compromised agent can
+# do to the gateway and upstream services.
+#
+# What agentgateway can and cannot do here (verified against the pinned
+# v1.8.1 CRDs in-cluster, 2026-12-09):
+#
+#   CAN  - cap request rates per route (traffic.rateLimit.local, incl. LLM
+#          token budgets via `tokens`), cap response-stall time
+#          (traffic.timeouts.responseIdle), cap request-body size
+#          (traffic.buffer.request.maxBytes), bound retries
+#          (traffic.retry), and set a whole-gateway ceiling by targeting
+#          the Gateway itself.
+#   CANNOT - detect "the same tool called N times in a row". Local rate
+#          limits are stateless token buckets and the MCP CEL guardrail
+#          processors are per-request/stateless, so neither can count
+#          repetitions across requests. The kagent-mcp route is plain-HTTP
+#          passthrough (see kagent-mcp-route.yaml: appProtocol mcp would
+#          re-mangle paths), so MCP-mode guardrails do not apply to it
+#          anyway. True loop detection needs state: either a remote
+#          guardrail webhook (backend.mcp.guardrails.processors.remote /
+#          backend.ai.promptGuard webhook) or a max-iterations limit in
+#          the agent runtime (kagent/substrate). Rate limits below bound
+#          the DAMAGE of a loop (requests/min and tokens are capped) even
+#          though they do not break the loop itself.
+#
+# Merge semantics: AgentgatewayPolicies merge field-by-field at the same
+# attachment point; only fields set by BOTH policies conflict (winner takes
+# the whole field). Nothing here sets jwtAuthentication/apiKeyAuthentication/
+# rateLimit on routes that already have them (model-api-key-* policies own
+# those), so the auth + 120/min limits on the model routes are untouched.
+#
+# Tuning notes:
+#   - All numbers are deliberately generous for interactive use; a healthy
+#     agent never comes close. Drop them until traffic is observed clean,
+#     then tighten.
+#   - For paid providers (minimax/glm/mistral) a per-route LLM token budget
+#     can be added later via rateLimit.local[].tokens (input+output tokens
+#     counted post-response); left out until real usage numbers are known.
+apiVersion: agentgateway.dev/v1alpha1
+kind: AgentgatewayPolicy
+metadata:
+  name: agent-rails-llm
+  namespace: ai-system
+  labels:
+    app.kubernetes.io/name: agentgateway-ai
+    app.kubernetes.io/part-of: agent-rails
+spec:
+  targetRefs:
+    # Hosted model routes (rateLimit already owned by model-api-key-*).
+    - group: gateway.networking.k8s.io
+      kind: HTTPRoute
+      name: minimax
+    - group: gateway.networking.k8s.io
+      kind: HTTPRoute
+      name: glm
+    - group: gateway.networking.k8s.io
+      kind: HTTPRoute
+      name: mistral
+    - group: gateway.networking.k8s.io
+      kind: HTTPRoute
+      name: vllm
+    - group: gateway.networking.k8s.io
+      kind: HTTPRoute
+      name: embeddings
+    # In-cluster substrate-actor LLM paths (the agents' own traffic).
+    - group: gateway.networking.k8s.io
+      kind: HTTPRoute
+      name: model-actors
+    - group: gateway.networking.k8s.io
+      kind: HTTPRoute
+      name: model-actors-glm
+    - group: gateway.networking.k8s.io
+      kind: HTTPRoute
+      name: model-actors-vllm
+  traffic:
+    # The HTTPRoute rules already cap request:600s/backendRequest:600s.
+    # responseIdle additionally kills a backend that stalls mid-response
+    # (no body frame for 5 min) — the classic hung-completion leak that
+    # otherwise pins a proxy connection forever. 300 s is far beyond any
+    # legitimate inter-token gap, including long "thinking" pauses.
+    timeouts:
+      responseIdle: 300s
+    # Cap a single request body at 8 MiB. 256K-context completions are
+    # ~1 MB of JSON; 8 MiB leaves headroom for base64 attachments while
+    # making "one giant body" DoS impossible. FailClosed: oversize bodies
+    # are rejected rather than partially buffered.
+    buffer:
+      request:
+        maxBytes: 8388608
+        failureMode: FailClosed
+    # Bound retry amplification: at most 2 retries beyond the initial
+    # attempt, >=500 ms apart, default retriable statuses (connect failure,
+    # 5xx). A flapping backend or a provider 503-storm gets 3 total tries
+    # per request instead of an unbounded retry loop.
+    retry:
+      attempts: 2
+      backoff: 500ms
+---
+apiVersion: agentgateway.dev/v1alpha1
+kind: AgentgatewayPolicy
+metadata:
+  name: agent-rails-llm-ratelimit
+  namespace: ai-system
+  labels:
+    app.kubernetes.io/name: agentgateway-ai
+    app.kubernetes.io/part-of: agent-rails
+spec:
+  # Only the routes that have NO AgentgatewayPolicy yet (and therefore no
+  # rateLimit). The six hosted/actor routes already carry 120/min burst 40
+  # inside their model-api-key-* policies; re-setting rateLimit here would
+  # conflict with those and the merge winner would take the whole field.
+  targetRefs:
+    - group: gateway.networking.k8s.io
+      kind: HTTPRoute
+      name: vllm
+    - group: gateway.networking.k8s.io
+      kind: HTTPRoute
+      name: embeddings
+  traffic:
+    # House style, same numbers as the model-api-key-* policies: a loop
+    # away at the local GPU gets capped at 120 req/min (burst 40).
+    # vLLM enforces its own --api-key, so this is pure rate bounding.
+    rateLimit:
+      local:
+        - requests: 120
+          unit: Minutes
+          burst: 40
+---
+apiVersion: agentgateway.dev/v1alpha1
+kind: AgentgatewayPolicy
+metadata:
+  name: agent-rails-mcp
+  namespace: ai-system
+  labels:
+    app.kubernetes.io/name: agentgateway-ai
+    app.kubernetes.io/part-of: agent-rails
+spec:
+  targetRefs:
+    # The sole MCP entry point (editors/agents at mcp.biggs.dog/mcp).
+    - group: gateway.networking.k8s.io
+      kind: HTTPRoute
+      name: kagent-mcp
+    # The kagent dashboard UI (kagent.biggs.dog).
+    - group: gateway.networking.k8s.io
+      kind: HTTPRoute
+      name: kagent
+  traffic:
+    # Upstream agentgateway MCP guidance: ~3-5 HTTP requests per tool-call
+    # session, so 5 req/s sustained with burst 10 for session init
+    # (initialize -> tools/list -> tools/call back-to-back). A healthy
+    # client never exceeds this; a tool-call loop is capped at 300/min
+    # instead of hammering kagent-controller. NOTE: this route is plain-
+    # HTTP passthrough, so a denied request surfaces as a real HTTP 429
+    # (the JSON-RPC -32003 conversion only happens on MCP-mode backends).
+    rateLimit:
+      local:
+        - requests: 5
+          unit: Seconds
+          burst: 10
+    timeouts:
+      # Streamable-HTTP/SSE sessions can sit idle between calls; 300 s
+      # still reaps genuinely hung connections.
+      responseIdle: 300s
+    # MCP JSON-RPC bodies are tiny; 2 MiB is generous even for tools that
+    # inline file contents in arguments.
+    buffer:
+      request:
+        maxBytes: 2097152
+        failureMode: FailClosed
+---
+apiVersion: agentgateway.dev/v1alpha1
+kind: AgentgatewayPolicy
+metadata:
+  name: agent-rails-gateway-ceiling
+  namespace: networking
+  labels:
+    app.kubernetes.io/name: agentgateway
+    app.kubernetes.io/part-of: agent-rails
+spec:
+  # Hard whole-gateway backstop, per upstream guidance ("gateway ceiling").
+  # Every route-level limit above is per-route; this one is a single shared
+  # bucket across ALL traffic on each Gateway, so even a brand-new route
+  # (or a compromised client spraying many hostnames) cannot DoS the data
+  # plane. 6000/min = 100 req/s sustained, ~5x the sum of every route cap
+  # here — unreachable in normal operation, only reachable by abuse.
+  # Same-namespace targetRefs: this policy lives in `networking` with the
+  # Gateways it targets.
+  targetRefs:
+    - group: gateway.networking.k8s.io
+      kind: Gateway
+      name: wildcard-biggs-dog
+    - group: gateway.networking.k8s.io
+      kind: Gateway
+      name: internal-biggs-dog
+  traffic:
+    rateLimit:
+      local:
+        - requests: 6000
+          unit: Minutes
+          burst: 200
