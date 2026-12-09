@@ -1,0 +1,47 @@
+---
+# CoreDNS Corefile (kube-system). The biggs.dog:53 zone conditionally
+# forwards to k8s-gateway's ClusterIP (10.101.183.97, NOT the 192.168.6.6
+# LB VIP -- same-node Cilium hairpin) so in-cluster pods can never get a
+# public Cloudflare answer for biggs.dog names. Flux-managed via the
+# coredns-patch Kustomization so drift self-heals; the same content is
+# delivered at bootstrap by the Omni coredns-custom inline-manifest patch.
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: coredns
+  namespace: kube-system
+data:
+  Corefile: |
+    .:53 {
+        errors
+        health {
+            lameduck 5s
+        }
+        ready
+        log . {
+            class error
+        }
+        prometheus :9153
+
+        kubernetes cluster.local in-addr.arpa ip6.arpa {
+            pods insecure
+            fallthrough in-addr.arpa ip6.arpa
+            ttl 30
+        }
+        forward . /etc/resolv.conf {
+           max_concurrent 1000
+        }
+        cache 30 {
+           disable success cluster.local
+           disable denial cluster.local
+        }
+        loop
+        reload
+        loadbalance
+    }
+    biggs.dog:53 {
+        errors
+        cache 30
+        forward . 10.101.183.97
+        reload
+    }
