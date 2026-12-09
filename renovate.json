@@ -8,7 +8,9 @@
     ":semanticCommits",
     ":automergeBranch"
   ],
-  "dependencyDashboardTitle": "Renovate Dashboard \ud83e\udd16",
+  "dependencyDashboard": {
+    "title": "Renovate Dashboard 🤖"
+  },
   "suppressNotifications": ["prEditedNotification", "prIgnoreNotification"],
   "rebaseWhen": "conflicted",
   "schedule": ["* 10 * * *"],
@@ -29,7 +31,7 @@
   "customManagers": [
     {
       "customType": "regex",
-      "description": "Flux OCIRepository sources (chartRef chart version) \u2014 tracks the tag in the source file, which is where Flux Operator HelmReleases get their version from",
+      "description": "Flux OCIRepository sources (chartRef chart version) — tracks the tag in the source file, which is where Flux Operator HelmReleases get their version from",
       "managerFilePatterns": ["/(^|/)clusters/.+-oci\\.ya?ml$/"],
       "matchStrings": [
         "url:\\s*oci://(?<depName>[^\\s]+)\\n\\s*ref:\\n\\s*tag:\\s*[\"']?(?<currentValue>[^\"'\\s]+)[\"']?",
@@ -40,7 +42,7 @@
     },
     {
       "customType": "regex",
-      "description": "Flux GitRepository sources with ref.tag (chartRef chart version) \u2014 tracks GitHub release tags for Git-sourced Helm charts",
+      "description": "Flux GitRepository sources with ref.tag (chartRef chart version) — tracks GitHub release tags for Git-sourced Helm charts",
       "managerFilePatterns": ["/(^|/)clusters/.+-git\\.ya?ml$/"],
       "matchStrings": [
         "url:\\s*https://github.com/(?<depName>[^/]+/[^/]+?)(?:\\.git)?\\s*\\n\\s*ref:\\s*\\n\\s*tag:\\s*[\"\\']?(?<currentValue>[^\"\\'\\s]+)[\"\\']?"
@@ -187,8 +189,7 @@
     {
       "description": "Group CNPG operand + extension catalog images so the catalog updates as one set",
       "matchDatasources": ["docker"],
-      "matchPackageNames": ["/^ghcr\\.io/cloudnative-pg//"],
-      "excludePackageNames": ["/^ghcr\\.io/cloudnative-pg/charts//"],
+      "matchPackageNames": ["/^ghcr\\.io/cloudnative-pg//", "!/^ghcr\\.io/cloudnative-pg/charts//"],
       "groupName": "cnpg-images"
     },
     {
