@@ -420,7 +420,7 @@ Things that worked on the old cluster only because objects already existed, fixe
 - A `kubernetes/apps/<ns>/<app>/` directory without `kustomization.yaml` makes Flux's auto-generated root recurse into `app/`; a single unknown kind (HTTPRoute before Gateway API CRDs) then fails the whole `flux-system` Kustomization dry-run (`livekit`).
 - A CRD instance next to the HelmRelease that installs its CRD (`ClusterImageCatalog` beside the CNPG operator) fails dry-run until the operator exists; keep it in a Kustomization that `dependsOn` the operator.
 - Chart values that only worked because the release already existed: `zfs-localpv` `zfsNode.securityContext` is the pod-level context, `privileged` there is rejected by server-side apply on a first install.
-- Talos `inlineManifests` (the `coredns-custom` ConfigMap) apply at bootstrap only. Changing the patch later updates Omni's desired state but not the live ConfigMap; converge it once by hand with the rendered manifest.
+- Talos `inlineManifests` (the `coredns-custom` patch's `coredns` ConfigMap) apply at bootstrap only. Changing the patch later updates Omni's desired state but not the live ConfigMap. As of 2026-12-09 the ConfigMap is also Flux-managed (`coredns-patch` Kustomization: `apps/kube-system/coredns/coredns-configmap.yaml`, the `biggs.dog:53` -> `10.101.183.97` forward included), so live drift self-heals within a sync instead of needing a manual converge. Keep the Omni patch content identical to the git manifest so a rebuild's bootstrap apply and Flux's reconcile agree.
 - Talos `install.diskSelector` in a template patch, `hosts` blocks for cross-cluster names, and the Rook CSI `Driver` CR are the other three that had lived out of band.
 
 ### Secrets
