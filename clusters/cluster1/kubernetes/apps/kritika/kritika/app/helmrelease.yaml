@@ -89,7 +89,7 @@ spec:
           apiKey: { env: LOCAL_LLM_KEY }
           # vLLM reports no cost; explicit zeros keep accounting clean.
           pricing:
-            "qwen 3.8 - local": { input: 0, output: 0 }
+            "biggs.dog-ai": { input: 0, output: 0 }
         # Z.ai GLM Coding Plan (flat subscription, no per-token marginal
         # cost): OpenAI-compatible endpoint, model glm-5.3-flash (1M
         # context). Key: 1Password item zai-api-key in the biggs-dog vault
@@ -119,7 +119,7 @@ spec:
       review:
         # Runs on the Z.ai GLM Coding Plan: provider key `zai`, model
         # glm-5.3-flash (1M context, flat subscription). Rollback: point
-        # this at "local/qwen 3.8 - local" (on-cluster, zero marginal
+        # this at "local/biggs.dog-ai" (on-cluster, zero marginal
         # cost) or the openrouter floating alias. Embeddings off,
         # pollInterval default (10m).
         model: "zai/glm-5.3-flash"

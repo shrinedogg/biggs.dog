@@ -28,7 +28,7 @@ port-forward / direct `kubectl`.
 ## Model backend
 
 All agents share one in-cluster vLLM backend (`vllm.ai-system:8000`,
-OpenAI-compatible), served as `qwen 3.8 - local`
+OpenAI-compatible), served as `biggs.dog-ai`
 (`RadixArk/Qwen4-35B-A3B-NVFP4`, MoE with ~3B active parameters) on
 `nv-01`'s two RTX 5090s. Inference never leaves the cluster. 1,048,576-token
 context (the model's native window; one full-length request takes ~53% of

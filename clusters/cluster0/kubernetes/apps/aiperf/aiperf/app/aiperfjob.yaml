@@ -5,7 +5,7 @@
 # that runs the AIPerf client against the endpoint.
 #
 # Endpoint/config:
-#   - model: "qwen 3.8 - local" VERBATIM (the cluster1 vLLM --served-model-name;
+#   - model: "biggs.dog-ai" VERBATIM (the cluster1 vLLM --served-model-name;
 #     sending an HF id instead is model-not-found).
 #   - concurrency capped at 16 (the cluster1 vLLM --max-num-seqs is 16):
 #     warmup concurrency 5 / 10 requests, profiling concurrency 16 / 96.
@@ -27,7 +27,7 @@ metadata:
 spec:
   benchmark:
     models:
-      - "qwen 3.8 - local"
+      - "biggs.dog-ai"
     endpoint:
       urls:
         - "https://vllm.biggs.dog/v1"
