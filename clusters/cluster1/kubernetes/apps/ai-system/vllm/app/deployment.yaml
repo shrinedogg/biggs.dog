@@ -193,15 +193,19 @@ spec:
             # request timeout and agent-rails.yaml a 300 s responseIdle. Per
             # the agentgateway docs the request timer stops and the idle
             # timer starts when the response headers arrive, and a streaming
-            # completion sends its headers before the first token. So the
-            # 300 s idle limit bounds time to first token (at least
-            # ~3,500 tokens/s for a 1M prefill), and the 600 s request
-            # timeout bounds a non-streaming completion, which is silent
-            # until it finishes. Read from the agentgateway docs and the vLLM
-            # source, not tested on this gateway. If a measured prefill runs
-            # past 300 s: --sse-keep-alive-interval N (default 0, off) makes
-            # vLLM send an SSE comment every N idle seconds, which restarts
-            # the idle timer.
+            # completion sends its headers before the first token. DECIDED
+            # RULE for this window: send a 1M-token prompt as a STREAMING
+            # request and expect its first token within 300 s (at least
+            # ~3,500 tokens/s of prefill). A non-streaming request is silent
+            # until its whole completion is done, so the 600 s request
+            # timeout bounds prefill plus output together; use it only for
+            # short outputs. The limits are read from the agentgateway docs
+            # and the vLLM source; the 1M path itself is not tested yet. If a
+            # measured first token takes longer than 300 s, the fix is
+            # --sse-keep-alive-interval N (default 0, off), which makes vLLM
+            # send an SSE comment every N idle seconds and restarts the idle
+            # timer, or a higher responseIdle for these two routes in
+            # agent-rails.yaml.
             # The upstream recipe's --max-model-len auto is not used because
             # it derives the window from free VRAM at startup; the limit
             # stays explicit. vLLM v1 HARD-FAILS startup if the pool cannot
