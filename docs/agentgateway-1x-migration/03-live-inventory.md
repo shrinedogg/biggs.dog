@@ -270,7 +270,7 @@ CRD `modelconfigs.api.kagent.dev` (group api.kagent.dev/v1alpha3, Namespaced). 2
 
 | ns/name | model | provider | baseUrl | References gateway? |
 |---------|-------|----------|---------|---------------------|
-| ai-system/default-model-config | qwen 3.8 - local | OpenAI (chatCompletions, stream=true) | `http://internal-biggs-dog.networking.svc.cluster.local:8445/v1` | YES: the internal gateway's cluster Service on the model-actors-vllm listener (8445). Chain: :8445 listener -> HTTPRoute model-actors-vllm -> AgentgatewayBackend ai-system/vllm -> vllm.ai-system.svc:8000 |
+| ai-system/default-model-config | biggs.dog-ai | OpenAI (chatCompletions, stream=true) | `http://internal-biggs-dog.networking.svc.cluster.local:8445/v1` | YES: the internal gateway's cluster Service on the model-actors-vllm listener (8445). Chain: :8445 listener -> HTTPRoute model-actors-vllm -> AgentgatewayBackend ai-system/vllm -> vllm.ai-system.svc:8000 |
 | ai-system/embedding-model | BAAI/bge-m3 | OpenAI (chatCompletions, stream=true) | `http://embeddings.ai-system.svc.cluster.local:7997` | No: hits the embeddings Service directly |
 
 API key wiring: default-model-config uses secret `model-api-keys` key `editor`; embedding-model uses secret `kagent-vllm` key `OPENAI_API_KEY` (names only).

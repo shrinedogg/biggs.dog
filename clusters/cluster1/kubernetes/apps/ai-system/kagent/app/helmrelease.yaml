@@ -77,7 +77,7 @@ spec:
         provider: OpenAI
         # Must match vLLM's --served-model-name (not the HuggingFace weights
         # path -- see vllm/app/deployment.yaml for why they differ).
-        model: "qwen 3.8 - local"
+        model: "biggs.dog-ai"
         apiKeySecretRef: model-api-keys
         apiKeySecretKey: editor
         config:

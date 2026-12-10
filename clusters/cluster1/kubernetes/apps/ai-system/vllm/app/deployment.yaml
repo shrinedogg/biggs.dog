@@ -111,13 +111,15 @@ spec:
             # slash in the HuggingFace path gets stripped by some clients
             # (e.g. Zed), causing 404s. A slash-free alias fixes all clients;
             # kagent and Zed both use this name, not the weights path.
-            # NOTE: the id literally contains spaces ("qwen 3.8 - local") and
-            # clients send it byte-exact. It stays UNCHANGED by this swap even
-            # though the model is now Qwen4, so no client or kagent edit is
-            # needed. Renaming it (e.g. to "qwen 4 - local") is a separate,
-            # coordinated change: the kagent and kritika HelmReleases, the
-            # cluster0 AIPerf job, .rules, plus out-of-repo clients.
-            - --served-model-name=qwen 3.8 - local
+            # NOTE: the served-model-name is "biggs.dog-ai" (renamed 2026-12
+            # from the previous id, which literally contained spaces). The new
+            # id has no spaces and no slash, so clients send it byte-exact.
+            # The rename is coordinated across the repo: the kagent and
+            # kritika HelmReleases, the cluster0 AIPerf job, .rules,
+            # README/NOTES, the live-inventory doc. Out-of-repo clients (e.g.
+            # the Hermes config) are updated separately, after this endpoint
+            # converges on the new name.
+            - --served-model-name=biggs.dog-ai
             # Split across both 5090s. REQUIRED for this model: the ~25.5 GB
             # of GPU-resident weights do not fit one 32 GB card with a KV
             # pool. PCIe-only (PHB topology, no NVLink, no GeForce P2P, both
