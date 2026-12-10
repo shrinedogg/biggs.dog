@@ -1,4 +1,3 @@
----
 # LiveKit SFU — uses hostNetwork for UDP media relay (single multiplexed port
 # 50100 via UDPMux) and TCP port 7881. HTTP/WS on 7880 is proxied via the
 # gateway. Media candidates advertised (see livekit-configmap.yaml): the WAN
@@ -32,7 +31,7 @@ spec:
       enableServiceLinks: false
       containers:
         - name: livekit
-          image: livekit/livekit-server:v1.13.11 # {"$imagepolicy": "flux-system:livekit-server"}
+          image: livekit/livekit-server:v1.14.0 # {"$imagepolicy": "flux-system:livekit-server"}
           imagePullPolicy: IfNotPresent
           args:
             - --config
