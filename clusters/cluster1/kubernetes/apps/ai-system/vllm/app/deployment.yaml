@@ -178,21 +178,30 @@ spec:
             # CAPACITY, computed from the 262144 first boot (2026-12-05,
             # PR #951): the KV pool is 1,984,035 tokens (14.96 GiB per TP
             # worker, 29.9 GiB across both cards) at 15.8 KiB per token
-            # across both cards. One full 1,048,576-token sequence pins ~15.8
-            # GiB, 53% of the pool, leaving ~14.1 GiB (about 3.5 x 262K) for
-            # every other request, so the pool holds about 1.9 full-length
-            # sequences. Confirm that from the new boot line 'Maximum
-            # concurrency for 1,048,576 tokens per request'.
+            # across both cards. One full 1,048,576-token sequence pins
+            # ~15.8 GiB, 53% of the pool, leaving ~14.1 GiB (about 3.5 x
+            # 262K) for every other request, so the pool holds about 1.9
+            # full-length sequences. Confirm that from the new boot line
+            # 'Maximum concurrency for 1,048,576 tokens per request'.
             # NOT MEASURED at this window: time to first token for a 1M
             # prompt (at least 128 prefill steps of 8192 tokens; at 262144
             # the pod log showed 6.9K to 19.4K tokens/s of prompt throughput
             # in 10 s windows on agent traffic), output quality at 1M, and
-            # preemption under agent fan-out. Both gateway routes time out at
-            # 600 s and agent-rails.yaml drops a response that is idle for
-            # 300 s. If that idle limit covers the wait for the first token
-            # (not verified), a 1M prefill needs at least ~3,500 tokens/s.
-            # Record the measured first-token time here after the first real
-            # 1M prompt.
+            # preemption under agent fan-out. Record the measured first-token
+            # time here after the first real 1M prompt.
+            # GATEWAY LIMITS on a long prompt: both HTTPRoutes have a 600 s
+            # request timeout and agent-rails.yaml a 300 s responseIdle. Per
+            # the agentgateway docs the request timer stops and the idle
+            # timer starts when the response headers arrive, and a streaming
+            # completion sends its headers before the first token. So the
+            # 300 s idle limit bounds time to first token (at least
+            # ~3,500 tokens/s for a 1M prefill), and the 600 s request
+            # timeout bounds a non-streaming completion, which is silent
+            # until it finishes. Read from the agentgateway docs and the vLLM
+            # source, not tested on this gateway. If a measured prefill runs
+            # past 300 s: --sse-keep-alive-interval N (default 0, off) makes
+            # vLLM send an SSE comment every N idle seconds, which restarts
+            # the idle timer.
             # The upstream recipe's --max-model-len auto is not used because
             # it derives the window from free VRAM at startup; the limit
             # stays explicit. vLLM v1 HARD-FAILS startup if the pool cannot
