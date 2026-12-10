@@ -30,7 +30,7 @@
 #
 # Image (plan D7): docker.io/curlimages/curl — already pulled in this
 # cluster (the onepassword-connect healthCheck image), amd64 digest
-# pinned: sha256:3b8fde20978e330b401837f24b871ebe2c8d14ff7f07b87990bcd832588a1a75.
+# pinned on the container image line below (Renovate owns that bump; the digest is not restated here).
 # The script uses only sh + curl + sed; the Secret is written via
 # stringData (the API server base64-encodes it), so no base64 tooling is
 # needed in the image. Operator first-run check: no ImagePullBackOff
