@@ -36,7 +36,8 @@ spec:
 # Same runtime with session compaction: when a call's prompt tokens hit
 # tokenThreshold, the kagent runtime summarizes older events (via the
 # summarizer ModelConfig) and drops the originals, keeping the session
-# bounded toward the served context window (262K). eventRetentionSize is
+# bounded well under the served context window (1,048,576 since PR #991;
+# the 80K threshold below did not move with it). eventRetentionSize is
 # REQUIRED with tokenThreshold at v1alpha3 (CEL rule); 50 is a starting
 # value, tune later.
 apiVersion: api.kagent.dev/v1alpha3

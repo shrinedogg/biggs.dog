@@ -9,7 +9,9 @@
 #   vllm:time_to_first_token_seconds      -- TTFT histogram
 #   vllm:time_per_output_token_seconds    -- per-token latency histogram (inverse = tok/s)
 #   vllm:e2e_request_latency_seconds      -- end-to-end request latency histogram
-#   vllm:gpu_cache_usage_perc             -- KV cache utilisation (watch this -- estimated ~917K-token pool across both cards, ~3.5 full 262K sessions)
+#   vllm:gpu_cache_usage_perc             -- KV cache utilisation (watch this:
+#       measured pool 1,984,035 tokens at the 262144 window, 7.57 full 262K
+#       sequences)
 #   vllm:num_requests_running             -- in-flight requests
 #   vllm:num_requests_waiting             -- queued requests
 #

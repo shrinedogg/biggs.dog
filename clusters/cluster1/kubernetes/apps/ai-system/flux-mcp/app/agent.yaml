@@ -22,7 +22,8 @@
 # Vector memory stays DISABLED for flux-agent: it was the root cause of the
 # agent's context-overflow failures (input_tokens=131073) — the
 # flux-operator-mcp tool schemas alone are ~64K tokens, so cross-session
-# retrieval had to stay off even after vLLM moved to the full 262K window.
+# retrieval had to stay off even after vLLM moved to a 262K window (it is
+# 1,048,576 since PR #991; re-test before relying on that headroom).
 # Re-enable by pointing this Agent at the golang-adk-memory Harness after a
 # deliberate re-test.
 apiVersion: api.kagent.dev/v1alpha3
