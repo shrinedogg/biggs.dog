@@ -170,20 +170,49 @@ spec:
             # #59958): decode within 3.5%, time to first token about +11%.
             # Not measured here.
             - '--engram-config={"disk_offload":true}'
-            # 262144, unchanged. Qwen4's native window is 1,048,576; it is
-            # NOT raised in this swap: the largest observed exa-agent session
-            # was ~164K tokens, and one 1M-token sequence would pin ~15.8
-            # GiB of KV across both cards (measured: 15.8 KiB per token
-            # across both cards, 53% of the pool). The upstream recipe's
-            # --max-model-len auto is not used because it derives the window
-            # from free VRAM at startup; the limit stays explicit. Raising it
-            # to 1048576 fits the measured pool (29.9 GiB) and is a one-line
-            # follow-up, untested under load. vLLM v1 HARD-FAILS startup if
-            # the pool cannot hold one full max-model-len sequence; if that
-            # happens, the EngineCore ValueError (kubectl logs --previous)
-            # states the measured ceiling -- set this to that number, do NOT
-            # raise util.
-            - --max-model-len=262144
+            # 1048576 = Qwen4's native window: max_position_embeddings and
+            # tokenizer model_max_length are both 1,048,576 in the
+            # checkpoint, and rope_type is default, so no long-context flag
+            # is needed. Raised from 262144 (2026-12) to serve 1M-token
+            # prompts.
+            # CAPACITY, computed from the 262144 first boot (2026-12-05,
+            # PR #951): the KV pool is 1,984,035 tokens (14.96 GiB per TP
+            # worker, 29.9 GiB across both cards) at 15.8 KiB per token
+            # across both cards. One full 1,048,576-token sequence pins
+            # ~15.8 GiB, 53% of the pool, leaving ~14.1 GiB (about 3.5 x
+            # 262K) for every other request, so the pool holds about 1.9
+            # full-length sequences. Confirm that from the new boot line
+            # 'Maximum concurrency for 1,048,576 tokens per request'.
+            # NOT MEASURED at this window: time to first token for a 1M
+            # prompt (at least 128 prefill steps of 8192 tokens; at 262144
+            # the pod log showed 6.9K to 19.4K tokens/s of prompt throughput
+            # in 10 s windows on agent traffic), output quality at 1M, and
+            # preemption under agent fan-out. Record the measured first-token
+            # time here after the first real 1M prompt.
+            # GATEWAY LIMITS on a long prompt: both HTTPRoutes have a 600 s
+            # request timeout and agent-rails.yaml a 300 s responseIdle. Per
+            # the agentgateway docs the request timer stops and the idle
+            # timer starts when the response headers arrive, and a streaming
+            # completion sends its headers before the first token. DECIDED
+            # RULE for this window: send a 1M-token prompt as a STREAMING
+            # request and expect its first token within 300 s (at least
+            # ~3,500 tokens/s of prefill). A non-streaming request is silent
+            # until its whole completion is done, so the 600 s request
+            # timeout bounds prefill plus output together; use it only for
+            # short outputs. The limits are read from the agentgateway docs
+            # and the vLLM source; the 1M path itself is not tested yet. If a
+            # measured first token takes longer than 300 s, the fix is
+            # --sse-keep-alive-interval N (default 0, off), which makes vLLM
+            # send an SSE comment every N idle seconds and restarts the idle
+            # timer, or a higher responseIdle for these two routes in
+            # agent-rails.yaml.
+            # The upstream recipe's --max-model-len auto is not used because
+            # it derives the window from free VRAM at startup; the limit
+            # stays explicit. vLLM v1 HARD-FAILS startup if the pool cannot
+            # hold one full max-model-len sequence; if that happens, the
+            # EngineCore ValueError (kubectl logs --previous) states the
+            # measured ceiling -- set this to that number, do NOT raise util.
+            - --max-model-len=1048576
             # 0.92 per card (~29.4GB reserved of 32.6GB, ~3GB free each).
             # Deliberately BELOW the old single-card 0.96 ceiling: with two
             # cards we do not need to ride the edge, and 0.97 (~1GB free)

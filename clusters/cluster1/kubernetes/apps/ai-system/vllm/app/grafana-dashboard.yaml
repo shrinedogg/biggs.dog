@@ -105,7 +105,7 @@ data:
           "id": 3,
           "type": "timeseries",
           "title": "KV Cache Utilisation",
-          "description": "Fraction of the KV cache pool in use. Budget on this host is an estimated ~917K tokens (~3.5 full 262K sessions; fp8 KV, ~31 GiB aggregate pool across both cards at gpu_memory_utilization=0.92, max_num_seqs=16; confirm against the startup log's GPU KV cache size).",
+          "description": "Fraction of the KV cache pool in use. Budget on this host is the pool measured at the 262144 window: 1,984,035 tokens, 7.57 full-length 262K sequences; fp8 KV, 14.96 GiB per card (29.9 GiB across both cards) at gpu_memory_utilization=0.92, max_num_seqs=16. At 1048576 the same pool holds about 1.9 full-length sequences; confirm against the startup log's GPU KV cache size.",
           "gridPos": { "h": 8, "w": 12, "x": 12, "y": 8 },
           "datasource": { "type": "prometheus", "uid": "${datasource}" },
           "targets": [

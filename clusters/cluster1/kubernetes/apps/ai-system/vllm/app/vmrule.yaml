@@ -46,10 +46,12 @@ spec:
           annotations:
             summary: "vLLM in CrashLoopBackOff"
             description: "The vLLM container has been in CrashLoopBackOff for 5m. Check the vllm-models PVC, GPU availability on nv-01, and startupProbe progress."
-        # KV cache near full -> requests being preempted/swapped. Budget is an
-        # estimated ~917K tokens (~3.5 full 262K sessions; fp8 KV, ~31 GiB
-        # aggregate pool across both cards at gpu-memory-utilization=0.92,
-        # max_num_seqs=16).
+        # KV cache near full -> requests being preempted/swapped. Budget is
+        # the measured pool from the first boot at 262144 (2026-12-05): vLLM
+        # reported 1,984,035 tokens, 7.57 full-length 262K sequences; fp8 KV,
+        # 14.96 GiB per card (29.9 GiB across both cards) at
+        # gpu-memory-utilization=0.92, max_num_seqs=16. At --max-model-len
+        # 1048576 the same pool holds about 1.9 full-length sequences.
         - alert: VllmKVCacheNearFull
           expr: "vllm:gpu_cache_usage_perc > 0.95"
           for: 2m
