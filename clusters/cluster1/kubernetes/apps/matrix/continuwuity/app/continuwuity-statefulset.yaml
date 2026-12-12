@@ -36,7 +36,7 @@ spec:
         # Rolling :main is deliberate (renovate.json "Track floating tags by digest"):
         # digest bumps carry upstream main commits without release notes, so evaluation
         # is by the digest delta, not release notes.
-        - image: ghcr.io/continuwuity/continuwuity:main@sha256:1496326a0923281ab55248680375e357393fd3ea0d91a0be8beead25c954f701
+        - image: ghcr.io/continuwuity/continuwuity:main@sha256:0e2697aafff29be63e3029fa28c170d571c9b8ccb3da3962e6ad16424589bed7
           imagePullPolicy: Always
           name: continuwuity
           env:
