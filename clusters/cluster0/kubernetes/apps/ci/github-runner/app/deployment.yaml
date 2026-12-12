@@ -64,7 +64,7 @@ spec:
       automountServiceAccountToken: false
       containers:
         - name: runner
-          image: docker.io/myoung34/github-runner:2.338.2-ubuntu-noble
+          image: docker.io/myoung34/github-runner:2.339.0-ubuntu-noble
           # Runs as root by image design (the entrypoint execs the listener
           # as root; RUN_AS_ROOT is the default). Forcing non-root would
           # require RUN_AS_ROOT=false + the gosu path, which is not the
