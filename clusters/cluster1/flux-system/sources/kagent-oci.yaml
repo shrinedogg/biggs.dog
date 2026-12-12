@@ -18,5 +18,5 @@ spec:
     # (substrate-crds git repo at kagent-dev/substrate v1.0.1). The 1.0
     # line renames the gVisor worker image ateom-gvisor ->
     # ateworker-gvisor (see the kagent HelmRelease values).
-    tag: "1.0.1"
+    tag: "1.0.2"
   url: oci://ghcr.io/kagent-dev/kagent/helm/kagent
