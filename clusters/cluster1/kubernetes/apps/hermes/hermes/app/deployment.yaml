@@ -92,7 +92,7 @@ spec:
           # command override), ENV HERMES_HOME=/opt/data, root launch with an
           # s6-setuidgid drop to hermes, dashboard default port 9119
           # (docker/s6-rc.d/dashboard/run).
-          image: docker.io/nousresearch/hermes-agent:v1.0.0@sha256:0e964bd756f03328d591d12e5457259fdc494f014defc800dfe36798f9d392a8
+          image: docker.io/nousresearch/hermes-agent:v1.0.2@sha256:08cb9e4a747055943ab6e7d9c3940c1a622cd032e7bf2f0c63cf9afcb080158a
           # NOTE: the 54→57 first-boot migration drops delegation.max_iterations (it
           # equaled the 0.23-generation default, not v1.0.0's): v1.0.0 subagents then
           # run uncapped — re-pin delegation.max_iterations in config.yaml for a cap.
