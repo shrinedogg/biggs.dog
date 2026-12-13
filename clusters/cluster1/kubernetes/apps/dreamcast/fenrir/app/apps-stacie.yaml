@@ -4,9 +4,11 @@
 # - unique metadata.name AND spec.id (kustomize rejects duplicate App names
 #   in one build; Moonlight /launch selects by id): stacie-firefox/testball/
 #   steam with ids 100-102
-# - renderNode /dev/dri/renderD130: pins stacie's sessions to the slot-2 RTX
-#   5090 so two concurrent sessions split across both cards (compositor +
-#   NVENC + game per card) instead of piling on renderD129.
+# - renderNode /dev/dri/renderD130 for firefox/testball: pins those sessions to
+#   the slot-2 RTX 5090 so two concurrent sessions split across both cards
+#   (compositor + NVENC + game per card) instead of piling on renderD129.
+#   Steam is the exception and stays on renderD129: see the stacie-steam App
+#   below for why a Vulkan game cannot be split from its compositor.
 # Stacie's Steam PVC requests 200Gi like joey's. openebs host-path does not
 # enforce the request, so this binds against nv-01's root disk; treat the
 # requests as a planning ceiling, not a hard limit.
@@ -692,6 +694,21 @@ spec:
             sizeLimit: 4Gi
   wolfConfig:
     runtimeVariables:
-      # See the firefox app above: pins the session to the slot-1 5090.
-      renderNode: /dev/dri/renderD130
+      # Steam MUST share a card with wolf's compositor, so this is renderD129
+      # (slot-1 5090) like joey's copy, NOT renderD130 like the apps above.
+      # The app container is privileged and sees both 5090s; VK_DRIVER_FILES
+      # only drops the AMD iGPU, so the Vulkan loader still enumerates both
+      # NVIDIA cards (device 0 = 0000:01:00.0 = renderD129) and DXVK /
+      # vkd3d-proton always take device 0. renderNode pins only the compositor
+      # + NVENC side, so renderD130 here rendered the game on GPU 0 and
+      # presented it through sway/Xwayland on GPU 1 (cross-card dmabuf import
+      # -> CPU copies): in-game CPU/GPU frame times stayed normal while the
+      # Steam overlay counted ~7 FPS. Verified live 2026-12-13 with nvidia-smi
+      # per-process GPU placement in both session pods (stacie split, joey
+      # whole on GPU 0). Two identical 5090s cannot be told apart by any
+      # supported filter (VKD3D_FILTER_DEVICE_NAME is name-based,
+      # VK_LOADER_DEVICE_SELECT only reorders by vendor:device,
+      # VK_LOADER_DEVICE_ID_FILTER filters on deviceID - all identical), so the
+      # whole session has to sit on the card the game picks.
+      renderNode: /dev/dri/renderD129
 
