@@ -145,9 +145,23 @@ spec:
   # sessions; without it the operator uses an ephemeral emptyDir. Local
   # host-path keeps game data on the GPU node. Note: openebs host-path does
   # not enforce the capacity request, it is bounded by the node's disk.
+  #
+  # host-path-steam (not host-path) puts this PVC on nv-01's second NVMe;
+  # on the old class it held 186.2 GiB on the 928.9 GiB system disk. See
+  # openebs/openebs/volumes/storageclass-host-path-steam.yaml for why the
+  # system disk could not be rescued by image GC.
+  #
+  # SIDE EFFECT: this App CR is shared by BOTH users, so this also moves
+  # joey-stacie-steam (400.6 MiB, user joey + app stacie-steam). The
+  # operator derives the PVC name as <user>-<app>, so there is no way to
+  # retarget one PVC from here. Say so if joey-stacie-steam must stay put.
+  #
+  # spec.storageClassName is immutable on a bound claim and the operator
+  # server-side applies the PVC every session reconcile, so this does not
+  # move the live PVCs -- it makes the apply fail until they are recreated.
   volumeClaimTemplate:
     spec:
-      storageClassName: host-path
+      storageClassName: host-path-steam
       resources:
         requests:
           storage: 200Gi
