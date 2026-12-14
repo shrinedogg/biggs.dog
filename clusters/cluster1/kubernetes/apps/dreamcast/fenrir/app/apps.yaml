@@ -129,9 +129,23 @@ spec:
   # sessions; without it the operator uses an ephemeral emptyDir. Local
   # host-path keeps game data on the GPU node. Note: openebs host-path does
   # not enforce the capacity request, it is bounded by the node's disk.
+  #
+  # host-path-steam (not host-path) puts this PVC on nv-01's second NVMe.
+  # On the old class this one PVC held 440.8 GiB on the 928.9 GiB system
+  # disk, which is what kept the node in DiskPressure: nodefs and imagefs
+  # are the same filesystem, so imagefs.available<15% binds and image GC has
+  # only 5.07 GiB in the whole store to reclaim. See
+  # openebs/openebs/volumes/storageclass-host-path-steam.yaml.
+  #
+  # The operator server-side applies this PVC on EVERY session reconcile
+  # (pkg/controllers/session.go, FieldManager
+  # direwolf-session-controller-pvc) and spec.storageClassName is immutable
+  # on a bound claim, so this line does not move the existing joey-steam
+  # PVC -- it makes the operator's apply fail until the PVC is recreated.
+  # Follow the migration order in the PR description.
   volumeClaimTemplate:
     spec:
-      storageClassName: host-path
+      storageClassName: host-path-steam
       resources:
         requests:
           storage: 200Gi

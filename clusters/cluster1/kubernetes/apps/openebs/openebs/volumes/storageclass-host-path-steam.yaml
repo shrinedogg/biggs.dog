@@ -1,0 +1,68 @@
+---
+# Local host-path StorageClass for the Steam PVCs on nv-01, backed by the
+# node's SECOND NVMe instead of the Talos system disk.
+#
+# WHY THIS EXISTS
+# nv-01 has exactly one filesystem for everything: /dev/nvme0n1p4 (xfs,
+# 928.9 GiB) is mounted at /var and carries kubelet, containerd AND every
+# openebs host-path PV. /var/mnt/host-path is NOT a mountpoint -- it is a
+# plain directory on that same filesystem (`stat -c %d` reports one device
+# for /var, /var/mnt and /var/mnt/host-path). The two Steam PVCs hold
+# 627 GiB of game data on it (joey-steam 440.8 GiB, stacie-stacie-steam
+# 186.2 GiB, measured 2026-12-14), which is what drove the node into
+# recurring DiskPressure.
+#
+# The pressure is unfixable by GC because kubelet's nodefs and imagefs are
+# the same filesystem: live /stats/summary reports byte-identical
+# capacityBytes/availableBytes for both (997406875648 / 169839951872), so
+# the stricter evictionHard `imagefs.available<15%` (139.34 GiB) is what
+# binds, and image GC has nothing to reclaim -- the entire image store is
+# 5.07 GiB (452 KB content store + 5.2 GB overlayfs snapshots) against
+# 769 GiB used. Every GC pass logs `freed 0 bytes`.
+#
+# Moving the Steam PVs to the spare 931 GiB Samsung SSD 980 PRO (nvme1n1,
+# serial S5P2NL0W319461B, verified blank: no partition table, first and last
+# MiB read as zeros) takes the system disk from 769 GiB used to ~142 GiB
+# (15.3%), which retires the pressure instead of tuning around it.
+#
+# PREREQUISITE -- NOT IN THIS REPO. Node-level config lives in Omni as
+# per-machine ConfigPatches (.omni/cluster1/self-hosted/, git-ignored), so
+# this repo cannot provision the disk. Before this StorageClass is useful,
+# nv-01 needs a Talos UserVolumeConfig that mounts nvme1n1 at
+# /var/mnt/steam-data (the BasePath below). Talos user volumes are
+# propagated into the kubelet container, which is what the session pods
+# need: commit a4884046 records that a /var/mnt base the kubelet cannot
+# write breaks the operator's state/<app> subPath with
+# CreateContainerConfigError. See the PR description for the exact patch.
+#
+# Select the disk by SERIAL, never by /dev/nvmeXn1: enumeration order is not
+# stable across reboots on this hardware (docs/NOTES.md, 2026-09-07
+# worker-04).
+#
+# allowedTopologies pins the class to nv-01, the only node with the user
+# volume mounted. Without it a pod landing elsewhere would have the
+# provisioner CREATE /var/mnt/steam-data on that node's root disk -- the
+# openebs provisioner creates the BasePath when it does not exist -- and the
+# data would silently land back on a system disk.
+apiVersion: storage.k8s.io/v1
+kind: StorageClass
+metadata:
+  name: host-path-steam
+  annotations:
+    openebs.io/cas-type: local
+    cas.openebs.io/config: |
+      - name: StorageType
+        value: "hostpath"
+      - name: BasePath
+        value: "/var/mnt/steam-data"
+provisioner: openebs.io/local
+# Same as the chart's `host-path` class. NOTE: Delete means deleting a PVC
+# destroys the host directory with no confirmation -- the migration in the
+# PR description copies data before any PVC is deleted.
+reclaimPolicy: Delete
+volumeBindingMode: WaitForFirstConsumer
+allowedTopologies:
+  - matchLabelExpressions:
+      - key: kubernetes.io/hostname
+        values:
+          - nv-01
