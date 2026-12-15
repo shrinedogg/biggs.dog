@@ -123,6 +123,12 @@ spec:
         - matchName: storage.googleapis.com
         - matchName: public.ecr.aws
         - matchName: registry.k8s.io
+        # registry.k8s.io now redirects blob downloads to its Fastly CDN
+        # host (krops#815, run 48248137161: with the #816 pod events every
+        # CAPI and CAPA pull fails on the redirect, dial tcp
+        # 151.101.65.91:443 i/o timeout on cdn.registry.k8s.io; the
+        # pkg.dev/gcr.io/GCS targets above are the older redirect set).
+        - matchName: cdn.registry.k8s.io
         - matchName: quay.io
       toPorts:
         - ports:
