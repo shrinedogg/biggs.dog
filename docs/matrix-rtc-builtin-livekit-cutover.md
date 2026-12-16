@@ -101,11 +101,21 @@ Ordering matters: clients upgrade first, then the homeserver flips, then
 lk-jwt-service is removed. Do not run both token issuers against the same
 SFU for long (see risks).
 
-### Step 1 — clients (no repo change)
+### Step 1 — clients (in-repo web client: repo change)
 
 Deploy MSC4195-capable Sable to every user. While Continuwuity still
 advertises only the legacy transport, upgraded clients keep working exactly
 as before (legacy fallback).
+
+Two delivery paths:
+
+- In-cluster web client (repo change): this repo self-hosts Sable at
+  `sable.biggs.dog` (`clusters/cluster1/kubernetes/apps/matrix/sable/app/deployment.yaml`,
+  image `ghcr.io/sableclient/sable`, digest-pinned by hand — no Flux
+  ImagePolicy, no Renovate rule). Bumping that digest to an MSC4195-capable
+  build is a repo change.
+- External builds (no repo change): Sable desktop/mobile clients users run
+  outside the cluster; each user updates independently.
 
 ### Step 2 — homeserver config (one PR)
 
@@ -121,9 +131,17 @@ a. `livekit-configmap.yaml`: add the webhook — required by the upstream
    `matrix.biggs.dog` already routes `/_continuwuity/` to
    `continuwuity-service:8080`. Also set `room: auto_create: false` —
    Continuwuity creates LiveKit rooms via the API on users' behalf. Verify
-   the SFU pod can reach the gateway on 443 for webhook delivery; if Cilium
-   filters it, add an allow-egress-to-gateway-style rule for the livekit
-   namespace (the SFU pod is hostNetwork).
+   the SFU pod can reach the gateway on 443 for webhook delivery. The SFU
+   pod is `hostNetwork`: namespace-scoped CiliumNetworkPolicies do not
+   apply to it (only a CiliumClusterwideNetworkPolicy with a nodeSelector
+   does), so do not add a livekit-namespace egress rule for it. The livekit
+   namespace carries no default-deny egress, so this egress should already
+   be unfiltered — if a test call shows otherwise, address it with a
+   clusterwide policy, not a namespace CNP. Ingress is already fine: the
+   webhook hits `matrix.biggs.dog`, the public gateway hairpin, which the
+   matrix namespace's `allow-ingress-from-gateway` permits; only a
+   cluster-internal `*.svc.cluster.local` webhook URL would need an
+   explicit matrix ingress rule.
 
 b. New ExternalSecret under
    `clusters/cluster1/kubernetes/apps/matrix/continuwuity/app/` for the
@@ -174,6 +192,12 @@ c. `continuwuity-statefulset.yaml`: add the built-in service config, keeping
   `flux-system/image-automation/kustomization.yaml`.
 - Remove the legacy `CONTINUWUITY_MATRIX_RTC__FOCI` entry (if still present
   from step 2).
+- Remove the `ghcr.io/element-hq/lk-jwt-service` Renovate packageRule from
+  `renovate.json` (added by the pin) so it does not outlive the service.
+- Refresh the cross-reference comment in
+  `network-policies/policies/infra/observability.yaml` (it cites
+  `allow-egress-lk-jwt-to-matrix` as a pattern example) so it does not point
+  at a removed policy.
 - The livekit Flux Kustomization has `prune: true`; deletions apply on
   merge.
 
