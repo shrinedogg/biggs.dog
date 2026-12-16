@@ -26,8 +26,10 @@ spec:
       enableServiceLinks: false
       containers:
         - name: lk-jwt-service
-          # v0.5.0 — pinned tag (no latest)
-          image: ghcr.io/element-hq/lk-jwt-service:0.11.0 # {"$imagepolicy": "flux-system:lk-jwt-service"}
+          # v0.10.1 — pinned below 0.11.0: that release drops standalone mode
+          # and requires appservice wiring (MSC4502/MSC4512) Continuwuity does
+          # not support. See docs/matrix-rtc-builtin-livekit-cutover.md.
+          image: ghcr.io/element-hq/lk-jwt-service:0.10.1 # {"$imagepolicy": "flux-system:lk-jwt-service"}
           imagePullPolicy: IfNotPresent
           env:
             - name: LIVEKIT_JWT_BIND
