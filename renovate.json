@@ -165,10 +165,10 @@
       "enabled": false
     },
     {
-      "description": "Do NOT track ghcr.io/element-hq/lk-jwt-service. v0.11.0 is a breaking release: it drops standalone mode and requires application-service wiring (LIVEKIT_AS_TOKEN/LIVEKIT_HS_TOKEN or LIVEKIT_AS_REGISTRATION_FILE, plus LIVEKIT_HS_SERVER_NAME) built on MSC4502/MSC4512, which the Continuwuity homeserver does not implement — bumping past 0.11.0 crash-loops the pod and breaks Continuwuity/Sable calls. The Flux ImagePolicy (imagepolicy-lk-jwt-service.yaml) is the automation of record and is capped at >=0.9.0 <0.11.0 (current pin 0.10.1, a security point release). Retirement path: Continuwuity's built-in LiveKit token service (continuwuation/continuwuity#2671); see docs/matrix-rtc-builtin-livekit-cutover.md. Remove this rule when lk-jwt-service is retired.",
+      "description": "lk-jwt-service is manually pinned at 0.10.1: 0.11.0 dropped standalone mode and needs MSC4502/MSC4512 homeserver support Continuwuity lacks (docs/matrix-rtc-builtin-livekit-cutover.md). The Flux ImagePolicy caps <0.11.0 but this manager tracks the line independently and would re-propose 0.11.0. Keep manual until the Path 2 cutover.",
       "matchDatasources": ["docker"],
       "matchPackageNames": ["ghcr.io/element-hq/lk-jwt-service"],
-      "enabled": false
+      "allowedVersions": "<0.11.0"
     },
     {
       "description": "Track floating tags by digest. Tags like latest/edge/main are not versions, so Renovate skips them as invalid-value; pinning the digest lets it raise update PRs when the tag is rebuilt. (nsyncd is also semver-tracked; the digest pin just adds rebuild-level updates.)",
