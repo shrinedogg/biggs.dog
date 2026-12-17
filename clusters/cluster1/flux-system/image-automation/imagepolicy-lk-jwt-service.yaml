@@ -8,4 +8,7 @@ spec:
     name: lk-jwt-service
   policy:
     semver:
-      range: ">=0.9.0 <1.0.0"
+      # Capped below 0.11.0: that release drops standalone mode and requires
+      # appservice wiring (MSC4502/MSC4512) Continuwuity does not support.
+      # See docs/matrix-rtc-builtin-livekit-cutover.md.
+      range: ">=0.9.0 <0.11.0"

@@ -165,6 +165,12 @@
       "enabled": false
     },
     {
+      "description": "lk-jwt-service is manually pinned at 0.10.1: 0.11.0 dropped standalone mode and needs MSC4502/MSC4512 homeserver support Continuwuity lacks (docs/matrix-rtc-builtin-livekit-cutover.md). The Flux ImagePolicy caps <0.11.0 but this manager tracks the line independently and would re-propose 0.11.0. Keep manual until the Path 2 cutover.",
+      "matchDatasources": ["docker"],
+      "matchPackageNames": ["ghcr.io/element-hq/lk-jwt-service"],
+      "allowedVersions": "<0.11.0"
+    },
+    {
       "description": "Track floating tags by digest. Tags like latest/edge/main are not versions, so Renovate skips them as invalid-value; pinning the digest lets it raise update PRs when the tag is rebuilt. (nsyncd is also semver-tracked; the digest pin just adds rebuild-level updates.)",
       "matchDatasources": ["docker"],
       "matchPackageNames": [
