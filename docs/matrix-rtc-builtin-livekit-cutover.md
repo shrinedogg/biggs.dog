@@ -27,7 +27,9 @@ Immediate mitigation (same branch as this doc): pin the image to `0.10.1`
 and cap the ImagePolicy range at `>=0.9.0 <0.11.0`. v0.10.1 is the security
 point release on top of 0.10.0 (RUSTSEC-2026-0650, serde_json bump) published
 the same day as 0.11.0; it keeps the standalone behaviour this deployment
-uses and is the newest tag below 0.11.0, so image automation stays there.
+uses and is the newest tag below 0.11.0. Flux image automation stays there,
+but Renovate's kubernetes manager tracks this image line too and still
+proposes >=0.11.0 unless capped in renovate.json (see the tracking section).
 
 There is no path forward to 0.11.0 for this deployment: it needs
 MSC4502/MSC4512 homeserver support Continuwuity lacks, and the built-in
