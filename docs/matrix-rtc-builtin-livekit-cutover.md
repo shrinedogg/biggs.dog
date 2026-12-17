@@ -92,6 +92,10 @@ exposes `getLivekitToken`). Sable's call code today follows the legacy
 3. `allow_remote_publishing` decision made (default `false`: remote users
    may watch and listen on our SFU but not publish through it).
 4. 1Password item `livekit-credentials` (properties `key`, `secret`) stays
+   the source of the SFU key pair, but it is not the only copy today: the
+   same pair sits in plain text in `livekit-configmap.yaml` (`keys:` map),
+   which a 1Password rotation alone will not update. Fold that copy into
+   the cutover and hand the pair to Continuwuity.
    the single source of the SFU key pair; the same pair must appear in the
    LiveKit config and be handed to Continuwuity.
 
