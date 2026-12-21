@@ -1,7 +1,7 @@
 # Self-hosted GitHub Actions runner for the krops e2e-virtualized workflow
 # (polarsquad/krops#729). Static Deployment; no controller, no CRDs.
 #
-# Mechanism: myoung34/github-runner (actions/runner v2.338.2, image tag pins
+# Mechanism: myoung34/github-runner (actions/runner v2.339.1, image tag pins
 # the upstream release; renovate bumps it via PR) registers ORG-scoped
 # against https://github.com/polarsquad in runner group `krops-e2e` (group
 # repo/workflow restrictions limit it to the krops e2e workflow) with label
@@ -64,7 +64,7 @@ spec:
       automountServiceAccountToken: false
       containers:
         - name: runner
-          image: docker.io/myoung34/github-runner:2.338.2-ubuntu-noble
+          image: docker.io/myoung34/github-runner:2.339.1-ubuntu-noble
           # Runs as root by image design (the entrypoint execs the listener
           # as root; RUN_AS_ROOT is the default). Forcing non-root would
           # require RUN_AS_ROOT=false + the gosu path, which is not the
