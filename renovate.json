@@ -220,6 +220,13 @@
       "matchFileNames": ["clusters/cluster1/flux-system/sources/agentgateway-canary-oci.yaml"],
       "matchUpdateTypes": ["major"],
       "enabled": false
+    },
+    {
+      "description": "Auto-merge non-major hermes-agent updates. The cluster1 hermes deployment (clusters/cluster1/kubernetes/apps/hermes/hermes/app/deployment.yaml) is digest-pinned; Renovate updates tag+digest together. Major updates (v2.x) still require manual review: the manifest carries upgrade-sensitive migration notes.",
+      "matchDatasources": ["docker"],
+      "matchPackageNames": ["docker.io/nousresearch/hermes-agent"],
+      "matchUpdateTypes": ["minor", "patch"],
+      "automerge": true
     }
   ]
 }
