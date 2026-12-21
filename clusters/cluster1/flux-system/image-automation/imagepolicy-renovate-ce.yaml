@@ -8,4 +8,4 @@ spec:
     name: renovate-ce
   policy:
     semver:
-      range: ">=15.11.0 <16.0.0"
+      range: ">=15.11.0 <17.0.0"
