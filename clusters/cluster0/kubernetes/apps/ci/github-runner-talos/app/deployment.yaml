@@ -2,7 +2,7 @@
 # shrinedogg/talos-nvidia-open-extension CI builds. Static Deployment; no
 # controller, no CRDs.
 #
-# Mechanism: myoung34/github-runner (actions/runner v2.338.2, image tag pins
+# Mechanism: myoung34/github-runner (actions/runner v2.339.1, image tag pins
 # the upstream release; renovate bumps it via PR) registers REPO-scoped against
 # https://github.com/shrinedogg/talos-nvidia-open-extension with label
 # `cluster0`, then idles waiting for jobs. A docker:dind sidecar provides the

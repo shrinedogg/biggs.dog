@@ -1,7 +1,7 @@
 # Self-hosted GitHub Actions runner for the shrinedogg/wolf fork CI builds
 # (biggs.dog#744). Static Deployment; no controller, no CRDs.
 #
-# Mechanism: myoung34/github-runner (actions/runner v2.338.2, image tag pins
+# Mechanism: myoung34/github-runner (actions/runner v2.339.1, image tag pins
 # the upstream release; renovate bumps it via PR) registers REPO-scoped against
 # https://github.com/shrinedogg/wolf with label `wolf`, then idles waiting for
 # jobs. A docker:dind sidecar provides the docker daemon the buildx builds
