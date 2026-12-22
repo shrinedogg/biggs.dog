@@ -1,10 +1,11 @@
 ---
-# NVIDIA AIPerf operator chart (v0.15.0), sourced from git. Upstream does not
-# publish an OCI chart for aiperf-operator (its helm-chart workflow only
-# packages the chart and uploads it as a workflow artifact; no registry push),
-# so the chart is pulled from the aiperf repo at deploy/helm/aiperf-operator
-# (Chart.yaml version 0.15.0, verified). The git source keeps the release
-# pinned to v0.15.0.
+# NVIDIA AIPerf operator chart (v0.15.0), sourced from git. Upstream has
+# published an OCI chart for aiperf-operator since v0.14.0 (the
+# publish-helm-chart.yml workflow pushes oci://ghcr.io/ai-dynamo/charts/
+# aiperf-operator on each release and attaches the packaged chart to it), so
+# this git source is a choice, not a necessity: the chart is pulled from the
+# aiperf repo at deploy/helm/aiperf-operator (Chart.yaml version 0.15.0,
+# verified), and the git source keeps the release pinned to v0.15.0.
 apiVersion: source.toolkit.fluxcd.io/v1
 kind: GitRepository
 metadata:

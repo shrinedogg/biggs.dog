@@ -2,9 +2,11 @@
 # NVIDIA AIPerf operator (v0.15.0): manages AIPerfJob/AIPerfSweep CRs and
 # drives a JobSet controller + worker per benchmark run, plus a results-server
 # that aggregates benchmark output. Installs from the aiperf git source
-# (upstream does not publish an OCI chart for aiperf-operator; the in-repo
-# chart path is the documented install, and the git source keeps it
-# release-pinned to v0.15.0). Depends on the JobSet operator (see ks.yaml).
+# (upstream has published an OCI chart for aiperf-operator since v0.14.0 --
+# oci://ghcr.io/ai-dynamo/charts/aiperf-operator -- and the chart README leads
+# its install section with it; this git-source install is a deliberate
+# pinning choice, kept release-pinned to v0.15.0). Depends on the JobSet
+# operator (see ks.yaml).
 apiVersion: helm.toolkit.fluxcd.io/v2
 kind: HelmRelease
 metadata:
