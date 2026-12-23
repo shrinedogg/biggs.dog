@@ -106,34 +106,6 @@ spec:
             - port: "587"
               protocol: TCP
 ---
-# TEMPORARY (one-time v2 to v3 database upgrade): Pocket ID v3 downloads the
-# pocket-id upgrade tool from GitHub on its first start against a v2 database
-# (detected by the legacy schema_migrations table). The default-deny egress in
-# this namespace does not allow 443, so that download is blocked and the pod
-# crash-loops. This rule allows the download for the first v3 rollout only:
-# remove it once the migration has completed (the legacy table is then dropped
-# and later starts skip the tool entirely). The release URL redirects to
-# GitHub's asset CDN; both CDN hostnames are listed because the redirect
-# target has been observed as each of them.
-apiVersion: cilium.io/v2
-kind: CiliumNetworkPolicy
-metadata:
-  name: allow-egress-pocket-id-upgrade-tool
-  namespace: auth
-spec:
-  endpointSelector:
-    matchLabels:
-      app: pocket-id
-  egress:
-    - toFQDNs:
-        - matchName: github.com
-        - matchName: objects.githubusercontent.com
-        - matchName: release-assets.githubusercontent.com
-      toPorts:
-        - ports:
-            - port: "443"
-              protocol: TCP
----
 apiVersion: cilium.io/v2
 kind: CiliumNetworkPolicy
 metadata:
