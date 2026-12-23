@@ -40,7 +40,7 @@ spec:
     remediation:
       retries: 3
   # Sourced from the upstream git tree (was the OCI ghcr.io/kagent-dev/substrate/helm/substrate-crds
-  # chart). v1.0.1 CRDs serve ate.dev/v1 only (storage v1; spec.versions present),
+  # chart). v1.1.0 CRDs serve ate.dev/v1 only (storage v1; spec.versions present),
   # which is what the 0.7.0-alpha2 control-plane chart (substrate 1.0 line) applies
   # against. The pre-0.7 pairing (control plane 0.5.0-alpha2 at v1alpha1, issue #798)
   # is retired by the 0.7.0 cutover.
