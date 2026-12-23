@@ -18,11 +18,10 @@ spec:
         app: pocket-id
     spec:
       # Kubernetes 1.36 user namespaces: map the pod's UIDs/GIDs to an
-      # unprivileged range on the host. The pocket-id image's entrypoint starts
-      # as root to `chown /app/data` and then `su-exec` down to 1000 — inside the
-      # user namespace that "root" is mapped to a harmless host UID, so the
-      # entrypoint manages permissions without any real host privilege (and
-      # without us having to add CHOWN/SETUID/SETGID back to the container).
+      # unprivileged range on the host. The v3 image is distroless and runs as
+      # nonroot (USER 65532) from PID 1 — there is no root entrypoint, no chown
+      # and no su-exec — so the mapping no longer tames a privileged entrypoint;
+      # it is kept for UID/GID isolation.
       hostUsers: false
       containers:
         - name: pocket-id
@@ -55,7 +54,13 @@ spec:
               value: "withToken"
             # Email: Proton SMTP relay (starttls, AUTH LOGIN).
             # SMTP_USER + SMTP_PASSWORD come from the pocket-id secret.
-            - name: EMAIL_VERIFICATION_ENABLED
+            # v3 reads email verification as a mode (disabled/optional/required);
+            # the v2 EMAIL_VERIFICATION_ENABLED=true maps to "optional".
+            - name: EMAIL_VERIFICATION
+              value: "optional"
+            # v3 defaults SMTP_ENABLED to false and sends no email unless it is
+            # true; v2 enabled SMTP implicitly once SMTP_HOST was set.
+            - name: SMTP_ENABLED
               value: "true"
             - name: SMTP_HOST
               value: "smtp.protonmail.ch"
@@ -74,12 +79,15 @@ spec:
             - name: http
               containerPort: 1411
               protocol: TCP
-          # The entrypoint runs as (namespaced) root to set up /app/data, so we
-          # don't drop ALL capabilities here — within the user namespace they
-          # grant no real host privilege. no_new_privs + RuntimeDefault seccomp
-          # still apply.
+          # The v3 image is distroless and runs as nonroot (65532) from PID 1
+          # with no entrypoint that needs privileges, so the container needs no
+          # capabilities: drop them all, matching the other apps in this repo.
+          # allowPrivilegeEscalation stays false and RuntimeDefault seccomp applies.
           securityContext:
             allowPrivilegeEscalation: false
+            capabilities:
+              drop:
+                - ALL
             seccompProfile:
               type: RuntimeDefault
           resources:
