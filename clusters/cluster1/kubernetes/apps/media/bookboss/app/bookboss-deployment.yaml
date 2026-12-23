@@ -53,7 +53,7 @@ spec:
             - name: BOOKBOSS__LIBRARY__LIBRARY_PATH
               value: /library
             - name: BOOKBOSS__IMPORT__BOOKDROP_PATH
-              value: /nfs-share/epub
+              value: /nfs-share/books
             - name: RUST_LOG
               value: "debug"
             - name: BOOKBOSS__DATABASE__DATABASE_URL
