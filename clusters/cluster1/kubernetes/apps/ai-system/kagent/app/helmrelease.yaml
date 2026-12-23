@@ -82,6 +82,20 @@ spec:
         apiKeySecretKey: editor
         config:
           baseUrl: "http://internal-biggs-dog.networking.svc.cluster.local:8445/v1"
+          # Pin-back for the 1.1 chart default: the kagent 1.1 values.yaml
+          # sets providers.openAI.config.apiFormat: responses (the Codex
+          # runtime requires the Responses API), and Helm deep-merges user
+          # values over chart defaults -- without this pin the rendered
+          # default-model-config would inherit apiFormat: responses and flip
+          # every model call from /v1/chat/completions to /v1/responses. The
+          # 1.0.x charts set no apiFormat; the CRD default is chatCompletions
+          # (kubebuilder:default=chatCompletions in go/api/v1alpha3/
+          # modelconfig_types.go), which is the wire behavior this endpoint
+          # has served all along. The vLLM build (vllm/app/deployment.yaml:
+          # --served-model-name=biggs.dog-ai, --tool-call-parser=qwen4) is
+          # verified only on the chat-completions surface; nothing in the
+          # repo establishes /v1/responses support for it.
+          apiFormat: chatCompletions
     # ------------------------------------------------------------------
     # BYO postgres via the cluster's CNPG operator (cnpg-kagent): the
     # 1.0.0-line chart takes two pre-created connection-string Secrets
@@ -144,13 +158,15 @@ spec:
         actorJwtIssuer: "https://idp.ai-system.svc"
       # Standalone sandbox guest image (BYO; the chart default is "" which
       # disables sandbox prep). Digest-pinned: kagent-dev/kagent/
-      # sandbox-guest:1.0.1 (verified in the 1.0.1 pairing; the registry
-      # override mirrors the host to ghcr.io, the digest survives).
-      # 1.0.0-line key: config.sandboxes (the alpha11-era
-      # controller.sandbox.* keys are unknown to this chart and were
-      # silently ignored).
+      # sandbox-guest:1.1.1 (the 1.1.1 pairing; tag has NO v prefix, digest
+      # resolved from the GHCR registry API and bumping it in lockstep with
+      # the kagent chart per the renovate.json substrate-stack checklist; the
+      # registry override mirrors the host to ghcr.io, the digest survives).
+      # 1.0.0-line key: config.sandboxes (unchanged in the 1.1 line; the
+      # alpha11-era controller.sandbox.* keys are unknown to this chart and
+      # were silently ignored).
       sandboxes:
-        guestImage: "ghcr.io/kagent-dev/kagent/sandbox-guest@sha256:16e84a2285119ce02cc6ba45ea7f68181eb1527335de85477614fb9a6b5ecf03"
+        guestImage: "ghcr.io/kagent-dev/kagent/sandbox-guest@sha256:aa2aca7870655d8825ef7073711b60e44c0c68dec2b4a0cfb5113abc61ece5c4"
     controller:
       resources:
         limits:

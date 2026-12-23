@@ -95,20 +95,24 @@ spec:
           # (/spec/assets/amd64/gvisor/url, /spec/pauseImage) stopped
           # applying: "replace operation does not apply: doc is missing
           # path".
-          # 1.0.0 chart: defaultVersion = v7 (gVisor 20261102.0), which is
-          # versions[1]; v6 (20261026.0) stays on gs:// and is never
-          # fetched (not the default). The sha256 stays the chart's own
-          # pin, so the B2 object must hold the 20261102.0 x86_64 tarball
-          # (the pre-1.0 seed was the 20261019.0 build and no longer
-          # matches). Reseed BEFORE the merge (cutover runbook in the PR
-          # body): if the reseed is missed the upgrade still lands and
-          # ate-api-server stays Ready, but the v7 asset prewarm fails on
-          # the sha256 mismatch and no gVisor sandbox can start until the
-          # reseed.
+          # 1.1.0 chart: defaultVersion = v9 (gVisor 20261207.3), which is
+          # versions[2]; v6 (20261026.0) and v7 (20261102.0) render Disabled
+          # (the chart disables them for the 20261207.3 security fixes) and
+          # stay on gs://, never fetched (not the default). The sha256 stays
+          # the chart's own pin, so the B2 object must hold the 20261207.3
+          # x86_64 tarball (the previous seed was the 20261102.0 build and no
+          # longer matches). Reseed BEFORE/with the merge (cutover runbook in
+          # the PR body): if the reseed is missed the upgrade still lands and
+          # ate-api-server stays Ready, but the v9 asset prewarm fails on the
+          # sha256 mismatch and no gVisor sandbox can start until the reseed.
+          # Note the chart's own constraint: an actor restores its memory
+          # only on the version its snapshot was taken with, so sessions
+          # snapshotted under v7/20261102.0 cannot restore under v9 (the
+          # 1.1.0 chart disables v7 rather than keeping it Enabled).
           #   curl -fsL -o /tmp/gvisor.tar.zstd \
-          #     "https://storage.googleapis.com/gvisor/releases/release/20261102.0/x86_64/gvisor.tar.zstd"
+          #     "https://storage.googleapis.com/gvisor/releases/release/20261207.3/x86_64/gvisor.tar.zstd"
           #   sha256sum /tmp/gvisor.tar.zstd
-          #   # -> a1439ffbba7d212e0fde32ea79fa9bb51cbc4c5f6c16af1f047260290b861d42
+          #   # -> 726ecf696617ed84779827efee8ba56c232c96b3954ed8e8dbbfca572c309b14
           #   aws s3 cp /tmp/gvisor.tar.zstd s3://biggs-dog/substrate/gvisor.tar.zstd \
           #     --endpoint-url https://s3.eu-central-003.backblazeb2.com
           - target:
@@ -116,7 +120,7 @@ spec:
               name: gvisor-default
             patch: |-
               - op: replace
-                path: /spec/versions/1/assets/amd64/gvisor/url
+                path: /spec/versions/2/assets/amd64/gvisor/url
                 value: "s3://biggs-dog/substrate/gvisor.tar.zstd"
   install:
     remediation:
