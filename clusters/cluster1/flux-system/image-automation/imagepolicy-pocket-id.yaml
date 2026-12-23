@@ -8,4 +8,4 @@ spec:
     name: pocket-id
   policy:
     semver:
-      range: ">=2.19.2 <3.0.0"
+      range: ">=3.0.0 <4.0.0"
