@@ -48,6 +48,18 @@ spec:
             limits:
               cpu: "1"
               memory: 1Gi
+          readinessProbe:
+            httpGet:
+              path: /v2/
+              port: 5000
+            initialDelaySeconds: 5
+            periodSeconds: 10
+          livenessProbe:
+            httpGet:
+              path: /v2/
+              port: 5000
+            initialDelaySeconds: 10
+            periodSeconds: 30
           volumeMounts:
             - name: registry-data
               mountPath: /var/lib/registry
