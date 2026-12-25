@@ -60,7 +60,7 @@ spec:
           effect: NoSchedule
       containers:
         - name: app
-          image: ghcr.io/games-on-whales/firefox:fedora@sha256:53bf764ac4d2f938dc5f9888a4c7242eb5db9d2327e525526f7c24dbebd14422
+          image: ghcr.io/games-on-whales/firefox:fedora@sha256:c926d89d0e9c6de956057e971f2a610779667439499ec1653afd927c0625c5a9
           resources:
             limits:
               nvidia.com/gpu: "1"
