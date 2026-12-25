@@ -1,0 +1,19 @@
+# Single RWO RBD volume for the nogon data dir (/hister/data): the Bleve
+# search indexes + HTML/favicon blobs that stay under app.directory per the
+# upstream v0.22.0 data-lifecycle docs (SQL state and the semantic vectors
+# go to cnpg-nogon). 10Gi, thin-provisioned; biggs-sz's populated index is
+# ~875M. No prune-disabled annotation: the nogon Kustomization
+# (apps/nogon/nogon/ks.yaml) runs prune: false.
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: nogon-data
+  namespace: nogon
+spec:
+  accessModes:
+    - ReadWriteOnce
+  storageClassName: ceph-block
+  resources:
+    requests:
+      storage: 10Gi
