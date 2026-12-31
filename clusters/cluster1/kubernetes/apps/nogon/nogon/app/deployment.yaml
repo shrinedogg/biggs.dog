@@ -20,14 +20,18 @@
 # default (entrypoint /hister/hister, cmd "listen" — verified from the image
 # config), so no command is set.
 #
-# Storage: the index + stored previews live in the cluster's CNPG postgres
-# (cnpg-nogon, clusters/cluster1/kubernetes/apps/cnpg/cnpg/databases/
-# cnpg-nogon.yaml; Nogon selects Postgres from the key=value DSN in
-# HISTER__SERVER__DATABASE and creates the pgvector extension + HNSW index
-# itself at startup). /hister/data is an emptyDir holding only runtime
-# scratch (the config.yml the web UI writes); nothing durable lives in the
-# pod, so the deployment is reschedulable anywhere and 2 replicas make the
-# search service HA in-cluster (no RWO ceph-block PVC).
+# Storage: SQL state (users, sessions, saved queries, crawl queue) and the
+# semantic-search vectors live in the cluster's CNPG postgres (cnpg-nogon,
+# clusters/cluster1/kubernetes/apps/cnpg/cnpg/databases/cnpg-nogon.yaml;
+# Nogon selects Postgres from the key=value DSN in HISTER__SERVER__DATABASE
+# and creates the pgvector extension + HNSW index itself at startup). But
+# per the upstream v0.22.0 data-lifecycle docs, "the Bleve search indexes
+# and HTML and favicon data remain under app.directory": the searchable
+# index and every page blob are files under /hister/data, so the data dir
+# is durable state and lives on the nogon-data PVC (ceph-block, RWO;
+# pvc.yaml). An emptyDir there wipes the whole personal index on every pod
+# recreation — proven on biggs-sz cluster0 2026-12-16: a 10.8k-URL import
+# lost, 10,458 documents rebuilt.
 #
 # Semantic search (Nogon's only LLM touchpoint) points at the cluster's
 # OpenAI-compatible embeddings endpoint (Infinity, BAAI/bge-m3) in ai-system:
@@ -48,11 +52,13 @@
 # forms remain available.
 #
 # Session cookies are signed with the data-dir .secret_key file (nogon
-# mints a random one on first start if absent). With 2 replicas on emptyDir
-# each replica would mint its own key and cookies signed on one replica
-# would fail on the other (the OAuth callback hop), so a shared session-key
+# mints a random one on first start if absent). A shared session-key
 # (1Password item hister-oidc, ExternalSecret hister-oidc) is mounted over
-# the file.
+# that path so cookies survive pod recreation and the signing key never
+# depends on the data volume's lifecycle (the mount originally also kept
+# cookies valid across the 2-replica emptyDir OAuth callback hop, each
+# replica minting its own key; that rationale is gone with replicas: 1,
+# the shared key stays).
 apiVersion: apps/v1
 kind: Deployment
 metadata:
@@ -61,10 +67,24 @@ metadata:
   labels:
     app.kubernetes.io/name: nogon
 spec:
-  # Stateless (data in cnpg-nogon, /hister/data is emptyDir scratch): any
-  # node can run a replica; 2 replicas keep the service up across a node or
-  # pod loss.
-  replicas: 2
+  # Durable state lives in cnpg-nogon (SQL + semantic vectors) AND in
+  # /hister/data on the nogon-data PVC (Bleve search index + HTML/favicon
+  # blobs under app.directory, see header). The RWO PVC attaches to one
+  # node at a time, so 1 replica is the honest count for the index; the
+  # old 2 emptyDir replicas each held a private index, so the HA story was
+  # never real.
+  replicas: 1
+  # Single-attacher handoff: the old pod terminates before the new one
+  # attaches the RWO PVC (maxSurge 0); maxUnavailable 1 lets the rollout
+  # proceed without extra pods. Deliberately NOT strategy.type Recreate:
+  # the apiserver rejects that when the live object carries the
+  # apiserver-default rollingUpdate block, and rollingUpdate: null is
+  # stripped by Flux's typed round-trip (issue #1014 traps).
+  strategy:
+    type: RollingUpdate
+    rollingUpdate:
+      maxSurge: 0
+      maxUnavailable: 1
   selector:
     matchLabels:
       app.kubernetes.io/name: nogon
@@ -76,7 +96,8 @@ spec:
       securityContext:
         runAsNonRoot: true
         # The image user is 65532 (nonroot, UID/GID 65532). fsGroup matches
-        # so the emptyDir volumes stay group-writable for the nogon user.
+        # so the mounted volumes (tmp emptyDir, hister-data PVC) stay
+        # group-writable for the nogon user.
         fsGroup: 65532
       containers:
         - name: nogon
@@ -229,9 +250,10 @@ spec:
             - name: hister-data
               mountPath: /hister/data
             # Shared session-signing key: nogon signs its OAuth session
-            # cookies with the data-dir .secret_key file (a per-pod random
-            # key if the file is absent). Mounting the same bytes on both
-            # replicas keeps cookies valid across the OAuth callback hop.
+            # cookies with the data-dir .secret_key file (a random key if
+            # the file is absent). Mounting the same bytes over that path
+            # keeps cookies valid across pod recreation (and the OAuth
+            # callback hop), independent of the data volume.
             - name: hister-oidc-secret
               mountPath: /hister/data/.secret_key
               subPath: session-key
@@ -239,11 +261,18 @@ spec:
       volumes:
         - name: tmp
           emptyDir: {}
-        # Runtime scratch only (the config.yml written by the web UI at
-        # /hister/data/config.yml). Durable data lives in cnpg-nogon; this
-        # volume is lost on pod restart by design.
+        # Durable state per the upstream v0.22.0 data-lifecycle docs: SQL
+        # (users, sessions, saved queries, crawl queue) + semantic vectors
+        # go to cnpg-nogon, but "the Bleve search indexes and HTML and
+        # favicon data remain under app.directory" — the searchable index
+        # and page blobs (plus the config.yml the web UI writes) are files
+        # under /hister/data. On the nogon-data PVC they survive pod
+        # recreation; as an emptyDir they were wiped every rollout
+        # (biggs-sz cluster0 2026-12-16 lost a 10.8k-URL import that way,
+        # 10,458 documents rebuilt).
         - name: hister-data
-          emptyDir: {}
+          persistentVolumeClaim:
+            claimName: nogon-data
         # hister-oidc ExternalSecret (1Password item hister-oidc): only the
         # session-key key is mounted here; client-id/client-secret feed the
         # OAuth env above.
