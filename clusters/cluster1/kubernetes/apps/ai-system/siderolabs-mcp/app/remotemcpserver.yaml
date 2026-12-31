@@ -1,0 +1,36 @@
+---
+# Registers the in-cluster siderolabs-mcp server as a kagent tool source.
+# Mirrors the pattern established by exa-mcp and nogon-mcp.
+#
+# Auth: the server requires Authorization: Bearer *** the
+# CRD's headersFrom carries it from a Secret in the SAME namespace
+# (ai-system): siderolabs-mcp-auth, key authorization (produced by the
+# ExternalSecret next to this file).
+#
+# Acceptance gate: `kubectl -n ai-system get remotemcpserver siderolabs-mcp`
+# -- Accepted=True means kagent completed initialize + tools/list. A pod
+# that is Ready with Accepted=False is still broken.
+apiVersion: api.kagent.dev/v1alpha3
+kind: RemoteMCPServer
+metadata:
+  name: siderolabs-mcp
+  namespace: ai-system
+spec:
+  description: >-
+    Sidero Labs MCP server — Image Factory tooling: factory_info,
+    factory_versions, factory_extensions, factory_schematic_get,
+    factory_schematic_create. The Omni and Talos backends exist but are
+    currently disabled (no Omni service account wired; no talosconfig in the
+    pod), so only the factory_* tools are listed; see the deployment comment
+    for the Omni follow-up.
+  protocol: STREAMABLE_HTTP
+  url: http://siderolabs-mcp.ai-system:8080/mcp
+  sseReadTimeout: 5m0s
+  terminateOnClose: true
+  timeout: 30s
+  headersFrom:
+    - name: Authorization
+      valueFrom:
+        type: Secret
+        name: siderolabs-mcp-auth
+        key: authorization
