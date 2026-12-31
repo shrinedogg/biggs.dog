@@ -1,0 +1,19 @@
+metadata:
+  namespace: default
+  type: ConfigPatches.omni.sidero.dev
+  id: 400-cm-9b006b9c-9d87-0000-0000-000000000000-nv01-gpu-taint
+  labels:
+    omni.sidero.dev/cluster: biggs-dog
+    omni.sidero.dev/cluster-machine: 9b006b9c-9d87-0000-0000-000000000000
+  annotations:
+    description: 'registerWithTaints nvidia.com/gpu=true:NoSchedule at initial kubelet registration (inert while enrolled; live taint enforced via kubectl taint). Was a live-only ConfigPatch; git-managed 2026-11-04 after a template sync destroyed it.'
+    name: nv-01 GPU taint
+spec:
+  data: |
+    machine:
+      kubelet:
+        extraConfig:
+          registerWithTaints:
+            - key: nvidia.com/gpu
+              value: "true"
+              effect: NoSchedule

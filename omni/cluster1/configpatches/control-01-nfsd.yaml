@@ -1,0 +1,16 @@
+metadata:
+  namespace: default
+  type: ConfigPatches.omni.sidero.dev
+  id: 501-cm-66a90676-bfde-11d3-01a6-9c6b006177ae-nfsd
+  labels:
+    omni.sidero.dev/cluster: biggs-dog
+    omni.sidero.dev/cluster-machine: 66a90676-bfde-11d3-01a6-9c6b006177ae
+  annotations:
+    description: 'control-01 serves NFS (media); nfsd must auto-load at boot. Was a live-only ConfigPatch; git-managed 2026-11-04 after a template sync destroyed it and triggered an unplanned CP reboot.'
+    name: nfsd kernel module (control-01)
+spec:
+  data: |
+    machine:
+      kernel:
+        modules:
+          - name: nfsd

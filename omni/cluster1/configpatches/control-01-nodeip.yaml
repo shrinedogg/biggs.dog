@@ -1,0 +1,16 @@
+metadata:
+  namespace: default
+  type: ConfigPatches.omni.sidero.dev
+  id: 500-d25d4f68-d10f-4a61-b398-1d659b8897e5
+  labels:
+    omni.sidero.dev/cluster: biggs-dog
+    omni.sidero.dev/cluster-machine: 66a90676-bfde-11d3-01a6-9c6b006177ae
+  annotations:
+    name: User defined patch
+spec:
+  data: |
+    machine:
+      kubelet:
+        nodeIP:
+          validSubnets:
+            - 192.168.2.0/24

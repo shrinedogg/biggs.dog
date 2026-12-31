@@ -1,0 +1,86 @@
+metadata:
+  namespace: default
+  type: ConfigPatches.omni.sidero.dev
+  id: 10-66a90676-bfde-11d3-01a6-9c6b006177ae
+  labels:
+    omni.sidero.dev/cluster: biggs-dog
+    omni.sidero.dev/cluster-machine: 66a90676-bfde-11d3-01a6-9c6b006177ae
+  annotations:
+    description:
+    name: User defined patch
+spec:
+  data: |
+    apiVersion: v1alpha1
+    bondMode: 802.3ad
+    hardwareAddr: 6e:79:0e:8e:ae:9d
+    kind: BondConfig
+    lacpRate: slow
+    links:
+      - enp5s0
+      - enp6s0
+    miimon: 1000
+    mtu: 1500
+    name: bond0
+    xmitHashPolicy: layer2+3
+    ---
+    apiVersion: v1alpha1
+    kind: EthernetConfig
+    name: enp5s0
+    rings:
+      rx: 4096
+      tx: 4096
+    ---
+    apiVersion: v1alpha1
+    kind: EthernetConfig
+    name: enp6s0
+    rings:
+      rx: 4096
+      tx: 4096
+    ---
+    apiVersion: v1alpha1
+    clientIdentifier: mac
+    kind: DHCPv4Config
+    name: bond0
+    ---
+    apiVersion: v1alpha1
+    auto:
+      $patch: delete
+    hostname: control-01
+    kind: HostnameConfig
+    ---
+    cluster:
+      allowSchedulingOnControlPlanes: false
+      apiServer:
+        certSANs:
+          - 192.168.2.30
+        disablePodSecurityPolicy: true
+      controlPlane: {}
+      network:
+        cni:
+          name: none
+      proxy:
+        disabled: true
+    machine:
+      features:
+        apidCheckExtKeyUsage: true
+        kubePrism:
+          enabled: true
+          port: 7445
+        rbac: true
+        stableHostname: false
+      install:
+        diskSelector:
+          serial: "253552901374"
+        extraKernelArgs:
+          - -init_on_alloc
+          - -init_on_free
+          - -selinux
+          - apparmor=0
+          - init_on_alloc=0
+          - init_on_free=0
+          - intel_iommu=on
+          - iommu=pt
+          - mitigations=off
+          - security=none
+          - talos.auditd.disabled=1
+    version: v1alpha1
