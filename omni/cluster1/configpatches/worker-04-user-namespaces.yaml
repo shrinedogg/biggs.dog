@@ -1,0 +1,14 @@
+metadata:
+  namespace: default
+  type: ConfigPatches.omni.sidero.dev
+  id: 520-cm-098f4994-59ca-0735-6e09-88aedd6a2257-user-namespaces
+  labels:
+    omni.sidero.dev/cluster: biggs-dog
+    omni.sidero.dev/cluster-machine: 098f4994-59ca-0735-6e09-88aedd6a2257
+  annotations:
+    name: user namespaces (worker-04)
+spec:
+  data: |
+    machine:
+      sysctls:
+        user.max_user_namespaces: "11255"

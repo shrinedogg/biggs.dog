@@ -1,0 +1,22 @@
+metadata:
+  namespace: default
+  type: ConfigPatches.omni.sidero.dev
+  id: 530-cm-9b006b9c-9d87-0000-0000-000000000000-steam-user-volume
+  labels:
+    omni.sidero.dev/cluster: biggs-dog
+    omni.sidero.dev/cluster-machine: 9b006b9c-9d87-0000-0000-000000000000
+  annotations:
+    description: 'Mounts nv-01''s spare Samsung SSD 980 PRO (nvme1n1, serial S5P2NL0W319461B) at /var/mnt/steam-data so the joey-steam and stacie-stacie-steam PVCs can move off the 928.9 GiB system disk. Selected by serial, not /dev/nvmeXn1: enumeration order is not stable on this hardware. minSize is required -- Talos rejects a UserVolumeConfig with neither minSize nor maxSize. grow: true with no maxSize consumes the whole disk. Backs the host-path-steam StorageClass in biggs.dog PR #1011.'
+    name: steam-data user volume (nv-01)
+spec:
+  data: |
+    apiVersion: v1alpha1
+    kind: UserVolumeConfig
+    name: steam-data
+    provisioning:
+      diskSelector:
+        match: disk.serial == 'S5P2NL0W319461B'
+      minSize: 100GB
+      grow: true
+    filesystem:
+      type: xfs

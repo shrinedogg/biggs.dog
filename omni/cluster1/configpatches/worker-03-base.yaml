@@ -1,0 +1,44 @@
+metadata:
+  namespace: default
+  type: ConfigPatches.omni.sidero.dev
+  id: 10-a3030131-5191-c350-d555-48210b5d3eb4
+  labels:
+    omni.sidero.dev/cluster: biggs-dog
+    omni.sidero.dev/cluster-machine: a3030131-5191-c350-d555-48210b5d3eb4
+  annotations:
+    description: Config patch imported from existing Talos node
+    name: User defined patch
+spec:
+  data: |
+    cluster:
+      controlPlane: {}
+    machine:
+      features:
+        apidCheckExtKeyUsage: true
+        kubePrism:
+          enabled: true
+          port: 7445
+        rbac: true
+        stableHostname: false
+      install:
+        diskSelector:
+          wwid: "naa.57c354827c5c63"
+        extraKernelArgs:
+          - -init_on_alloc
+          - -init_on_free
+          - -selinux
+          - apparmor=0
+          - init_on_alloc=0
+          - init_on_free=0
+          - intel_iommu=on
+          - iommu=pt
+          - mitigations=off
+          - security=none
+          - talos.auditd.disabled=1
+    version: v1alpha1
+    ---
+    apiVersion: v1alpha1
+    auto:
+      $patch: delete
+    hostname: worker-03
+    kind: HostnameConfig
