@@ -35,3 +35,4 @@ resources:
   - ./nogon-mcp/ks.yaml
   - ./grafana-mcp/ks.yaml
   - ./agentgateway-ai/ks.yaml
+  - ./siderolabs-mcp/ks.yaml

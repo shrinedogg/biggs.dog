@@ -1,0 +1,150 @@
+---
+# Minimal dedicated identity. No cluster RBAC: the server talks to the
+# Image Factory / Omni / Talos APIs with its own credentials and never
+# touches the Kubernetes API.
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: siderolabs-mcp
+  namespace: ai-system
+  labels:
+    app.kubernetes.io/name: siderolabs-mcp
+---
+# siderolabs-mcp — Sidero Labs MCP server. Fork of siderolabs/mcp-server
+# (v0.3.0) under shrinedogg/mcp-server; the image is built by the fork's own
+# CI (.github/workflows/build-and-push.yaml) because upstream publishes no
+# pullable image, and published to docker.io/shrinedogg/mcp-server.
+#
+# It exposes Image Factory, Omni and Talos tools to kagent agents over the
+# MCP streamable HTTP transport at :8080/mcp.
+#
+# ## Backends enabled in this deployment
+#
+# - Image Factory: always on (factory.talos.dev by default, no credentials).
+#   This is the backend that works today; the pod needs :443 egress to
+#   factory.talos.dev (allow-egress-to-image-factory CNP in
+#   network-policies/policies/infra/ai-system.yaml).
+# - Omni: NOT wired yet. The server enables it only when BOTH
+#   OMNI_ENDPOINT and OMNI_SERVICE_ACCOUNT_KEY are set. biggs.dog runs Omni
+#   on cluster0 (advertised API https://omni.biggs.dog/), but (a) the 1Password
+#   vault has no Omni service-account key item and (b) the ai-system ->
+#   omni.biggs.dog network path is not an established in-repo precedent.
+#   Wiring Omni is a documented follow-up (PR body): create the service
+#   account, add the 1Password item, add the two env vars + an egress grant.
+#   The server starts and serves Image Factory regardless (verified).
+# - Talos (direct): needs a usable talosconfig, which this stateless pod does
+#   not carry; disabled by design.
+#
+# ## Auth
+#
+# The server refuses non-loopback listeners without MCP_AUTH_TOKEN, so the
+# pod sets it from the siderolabs-mcp-auth ExternalSecret (1Password item
+# siderolabs-mcp-auth-token — operator gate; until the item exists the
+# ExternalSecret stays unsynced and the pod waits — stated operator gate,
+# not a defect). kagent presents the same token via the RemoteMCPServer
+# headersFrom (Authorization: Bearer ...).
+#
+# ## Policy
+#
+# No --policy flag: the built-in read-only policy applies (the safe default
+# for a shared server — omni_kubeconfig denied, omni_template_sync dry-run
+# only, Talos tools by name, no file/pcap/mutation tools).
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: siderolabs-mcp
+  namespace: ai-system
+  labels:
+    app.kubernetes.io/name: siderolabs-mcp
+    app.kubernetes.io/version: "0.3.0"
+spec:
+  replicas: 1
+  strategy:
+    type: RollingUpdate
+    rollingUpdate:
+      maxUnavailable: 1
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: siderolabs-mcp
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: siderolabs-mcp
+        app.kubernetes.io/version: "0.3.0"
+    spec:
+      serviceAccountName: siderolabs-mcp
+      terminationGracePeriodSeconds: 30
+      # No GPU-node pin (unlike exa-mcp / codebase-memory-mcp): this is a
+      # stateless, GPU-independent Go server, so it schedules on any node.
+      # The image is multi-arch (linux/amd64 + linux/arm64), so node
+      # architecture is not a constraint either.
+      affinity:
+        nodeAffinity:
+          requiredDuringSchedulingIgnoredDuringExecution:
+            nodeSelectorTerms:
+              - matchExpressions:
+                  - key: kubernetes.io/os
+                    operator: In
+                    values:
+                      - linux
+      containers:
+        - name: server
+          # Versioned pin: the fork's registry publishes v0.3.0 (probe result
+          # in the PR/report); :latest exists too but is not pinned.
+          image: docker.io/shrinedogg/mcp-server:v0.3.0
+          imagePullPolicy: IfNotPresent
+          args:
+            - serve
+            - --listen=0.0.0.0:8080
+          env:
+            # Bearer token MCP clients (kagent) must present. The server
+            # refuses non-loopback listeners without it.
+            - name: MCP_AUTH_TOKEN
+              valueFrom:
+                secretKeyRef:
+                  name: siderolabs-mcp-auth
+                  key: token
+          ports:
+            - name: http
+              containerPort: 8080
+              protocol: TCP
+          # TCP probes: the server has no HTTP health endpoint; it binds the
+          # /mcp listener as soon as it is serving.
+          livenessProbe:
+            tcpSocket:
+              port: http
+            initialDelaySeconds: 10
+            periodSeconds: 15
+            timeoutSeconds: 5
+          readinessProbe:
+            tcpSocket:
+              port: http
+            initialDelaySeconds: 5
+            periodSeconds: 10
+            timeoutSeconds: 3
+          resources:
+            requests:
+              cpu: 50m
+              memory: 128Mi
+            limits:
+              memory: 512Mi
+          securityContext:
+            runAsNonRoot: true
+            # Matches the image user (alpine + adduser 65532, set in the
+            # fork-local Dockerfile).
+            runAsUser: 65532
+            runAsGroup: 65532
+            readOnlyRootFilesystem: true
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop:
+                - "ALL"
+            seccompProfile:
+              type: RuntimeDefault
+          volumeMounts:
+            - name: tmp
+              mountPath: /tmp
+      volumes:
+        - name: tmp
+          emptyDir:
+            sizeLimit: 100Mi

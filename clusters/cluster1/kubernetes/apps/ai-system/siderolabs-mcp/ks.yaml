@@ -1,0 +1,30 @@
+---
+apiVersion: kustomize.toolkit.fluxcd.io/v1
+kind: Kustomization
+metadata:
+  name: &app siderolabs-mcp
+  namespace: flux-system
+spec:
+  dependsOn:
+    # kagent provides the RemoteMCPServer CRD and reconciles it (the
+    # Accepted gate for app/remotemcpserver.yaml).
+    - name: kagent
+    # ClusterSecretStore (onepassword-connect) must exist for the
+    # ExternalSecret in app/.
+    - name: secretstore
+  # No targetNamespace: each manifest sets its own namespace. All resources
+  # live in ai-system. The server talks to the Image Factory / Omni / Talos
+  # APIs with its own credentials; it never touches the Kubernetes API, so
+  # no cluster RBAC is bound.
+  commonMetadata:
+    labels:
+      app.kubernetes.io/name: *app
+  path: ./clusters/cluster1/kubernetes/apps/ai-system/siderolabs-mcp/app
+  prune: false
+  sourceRef:
+    kind: GitRepository
+    name: flux-system
+  wait: true
+  interval: 3m
+  retryInterval: 1m
+  timeout: 5m
