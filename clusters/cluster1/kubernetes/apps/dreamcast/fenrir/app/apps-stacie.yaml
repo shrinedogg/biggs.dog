@@ -11,8 +11,9 @@
 #   below for why a Vulkan game cannot be split from its compositor.
 # Stacie's Steam PVC requests 200Gi like joey's. openebs host-path does not
 # enforce the request; treat the requests as a planning ceiling, not a hard
-# limit. The stacie-steam PVCs bind against /var/mnt/steam-data-2 on the
-# 970 EVO Plus (host-path-steam-2), not the root disk.
+# limit. After the wipe + steam-data-2 UserVolumeConfig prerequisite, the
+# stacie-steam PVCs bind against /var/mnt/steam-data-2 on the 970 EVO Plus
+# (host-path-steam-2); until then this class falls back to the root disk.
 ---
 # yaml-language-server: $schema=https://github.com/games-on-whales/fenrir/raw/refs/heads/main/schemas/direwolf.games-on-whales.github.io/app_v1alpha1.json
 # Adapted from upstream examples/nvidia_devices/firefox.yaml. appAssetWebP is
