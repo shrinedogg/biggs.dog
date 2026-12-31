@@ -73,6 +73,7 @@ spec:
         app.kubernetes.io/version: "0.3.0"
     spec:
       serviceAccountName: siderolabs-mcp
+      automountServiceAccountToken: false
       terminationGracePeriodSeconds: 30
       # No GPU-node pin (unlike exa-mcp / codebase-memory-mcp): this is a
       # stateless, GPU-independent Go server, so it schedules on any node.
