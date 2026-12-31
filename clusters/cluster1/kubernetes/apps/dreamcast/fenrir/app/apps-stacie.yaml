@@ -10,8 +10,9 @@
 #   Steam is the exception and stays on renderD129: see the stacie-steam App
 #   below for why a Vulkan game cannot be split from its compositor.
 # Stacie's Steam PVC requests 200Gi like joey's. openebs host-path does not
-# enforce the request, so this binds against nv-01's root disk; treat the
-# requests as a planning ceiling, not a hard limit.
+# enforce the request; treat the requests as a planning ceiling, not a hard
+# limit. The stacie-steam PVCs bind against /var/mnt/steam-data-2 on the
+# 970 EVO Plus (host-path-steam-2), not the root disk.
 ---
 # yaml-language-server: $schema=https://github.com/games-on-whales/fenrir/raw/refs/heads/main/schemas/direwolf.games-on-whales.github.io/app_v1alpha1.json
 # Adapted from upstream examples/nvidia_devices/firefox.yaml. appAssetWebP is
@@ -146,10 +147,12 @@ spec:
   # host-path keeps game data on the GPU node. Note: openebs host-path does
   # not enforce the capacity request, it is bounded by the node's disk.
   #
-  # host-path-steam (not host-path) puts this PVC on nv-01's second NVMe;
-  # on the old class it held 186.2 GiB on the 928.9 GiB system disk. See
-  # openebs/openebs/volumes/storageclass-host-path-steam.yaml for why the
-  # system disk could not be rescued by image GC.
+  # host-path-steam-2 puts this PVC on nv-01's THIRD NVMe, the dedicated
+  # Samsung SSD 970 EVO Plus 1TB (serial S59ANZFN516348M) mounted at
+  # /var/mnt/steam-data-2. joey's steam App (apps.yaml) stays on
+  # host-path-steam / the 980 PRO. The disk must be wiped first (leftover
+  # GPT) and the steam-data-2 UserVolumeConfig applied through Omni -- see
+  # the PR description for the runbook and the exact patch.
   #
   # SIDE EFFECT: this App CR is shared by BOTH users, so this also moves
   # joey-stacie-steam (400.6 MiB, user joey + app stacie-steam). The
@@ -159,9 +162,10 @@ spec:
   # spec.storageClassName is immutable on a bound claim and the operator
   # server-side applies the PVC every session reconcile, so this does not
   # move the live PVCs -- it makes the apply fail until they are recreated.
+  # Follow the migration order in the PR description.
   volumeClaimTemplate:
     spec:
-      storageClassName: host-path-steam
+      storageClassName: host-path-steam-2
       resources:
         requests:
           storage: 200Gi

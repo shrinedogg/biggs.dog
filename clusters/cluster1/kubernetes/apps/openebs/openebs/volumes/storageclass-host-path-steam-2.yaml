@@ -1,0 +1,66 @@
+---
+# Local host-path StorageClass for the stacie-steam App's PVCs on nv-01's
+# THIRD NVMe: the Samsung SSD 970 EVO Plus 1TB (serial S59ANZFN516348M,
+# currently enumerated nvme2n1), mounted at /var/mnt/steam-data-2 by the
+# steam-data-2 Talos UserVolumeConfig. That UserVolumeConfig is an Omni
+# ConfigPatch applied through Omni, not this repo: the tracked
+# omni/cluster1/configpatches/ copies were removed from main in a760248, so
+# the exact patch document lives in the PR description (same pattern as
+# PR #1011, which backed the host-path-steam class).
+#
+# WHY THIS EXISTS
+# The stacie-steam App persists /home/retro (Steam login, library, installed
+# games; 186.2 GiB measured 2026-12-14) on the shared 980 PRO under
+# host-path-steam (/var/mnt/steam-data). The owner asked for the stacie
+# steam config to get its own drive: the spare Samsung 970 EVO Plus 1TB.
+# joey's steam App (the `steam` App, PVC joey-steam, 440.8 GiB) stays on
+# host-path-steam / the 980 PRO (nvme1n1) -- apps.yaml is untouched.
+#
+# SIDE EFFECT (same as the PR #1011 migration): the stacie-steam App CR is
+# shared by BOTH users and the operator derives the PVC name as <user>-<app>,
+# so retargeting this App also moves joey-stacie-steam (400.6 MiB, user joey
+# + app stacie-steam) to the new drive. There is no way to retarget one PVC
+# from the App CR.
+#
+# PREREQUISITE -- NOT IN THIS REPO, OWNER-RUN, DESTRUCTIVE. The 970 EVO Plus
+# is not blank: it carries a leftover GPT (p1: 105 MiB vfat EFI, p2: 999 GB
+# with no recognized filesystem; nothing in this repo, in Omni, or in the
+# cluster references the disk -- verified 2026-12-31: no mount, no
+# UserVolumeConfig, no PV, no OSD device). Talos refuses to provision a user
+# volume on a partitioned disk (siderolabs/talos#10917), and the openebs
+# provisioner would otherwise CREATE the BasePath as a plain directory on
+# the system disk -- the silent fallback the allowedTopologies block exists
+# to prevent on other nodes. Wipe first (talosctl -n 192.168.2.25 wipe disk
+# nvme2n1 --drop-partition), verify bare with get discoveredvolumes, then
+# apply the UserVolumeConfig. Full runbook in the PR description.
+#
+# Select the disk by SERIAL, never by /dev/nvmeXn1: enumeration order is not
+# stable across reboots on this hardware (docs/NOTES.md, 2026-09-07
+# worker-04).
+#
+# allowedTopologies pins the class to nv-01, the only node with the user
+# volume mounted. Without it a pod landing elsewhere would have the
+# provisioner CREATE /var/mnt/steam-data-2 on that node's root disk and the
+# data would silently land on the system disk.
+apiVersion: storage.k8s.io/v1
+kind: StorageClass
+metadata:
+  name: host-path-steam-2
+  annotations:
+    openebs.io/cas-type: local
+    cas.openebs.io/config: |
+      - name: StorageType
+        value: "hostpath"
+      - name: BasePath
+        value: "/var/mnt/steam-data-2"
+provisioner: openebs.io/local
+# Same as the host-path-steam class. NOTE: Delete means deleting a PVC
+# destroys the host directory with no confirmation -- the migration in the
+# PR description patches the PVs to Retain before any PVC is deleted.
+reclaimPolicy: Delete
+volumeBindingMode: WaitForFirstConsumer
+allowedTopologies:
+  - matchLabelExpressions:
+      - key: kubernetes.io/hostname
+        values:
+          - nv-01
