@@ -35,10 +35,12 @@ Per-node base patches (`10-*`, hostname + install disk + kernel args + NIC):
 `worker-04-base`, `nv-01-base`.
 
 Cluster / machine-set (`500-*`): `control-planes-etcd-apiserver`,
-`workers-nodeip`, `control-01-nodeip`, `cluster-coredns-kubelet`.
+Cluster / machine-set (`500-*`): `control-planes-etcd-apiserver`,
+`workers-nodeip`, `cluster-coredns-kubelet`.
 
-Per-node extras: `nv-01-gpu-taint` (400), `control-01-nfsd` (501),
-`*-user-namespaces` (520, one per node), `nv-01-steam-volume` (530).
+Per-node extras: `control-01-nodeip` (500), `nv-01-gpu-taint` (400),
+`control-01-nfsd` (501), `*-user-namespaces` (520, one per node),
+`nv-01-steam-volume` (530).
 
 Not captured here (Omni system-owned, controller-managed): the `900-*`
 kubernetes-upgrade patches and `950-discovery-service`. The `000-initial-machine-config`
