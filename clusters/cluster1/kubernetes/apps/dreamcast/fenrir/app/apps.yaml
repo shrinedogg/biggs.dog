@@ -46,7 +46,7 @@ spec:
           effect: NoSchedule
       containers:
         - name: app
-          image: ghcr.io/games-on-whales/firefox:fedora
+          image: ghcr.io/games-on-whales/firefox:fedora@sha256:9dd6547f07912a7c4ee7ed00239be910f0f95ef68d0e21c71d7a1a7ea2ebe500
           resources:
             limits:
               nvidia.com/gpu: "1"
@@ -166,7 +166,7 @@ spec:
       # download happens at most once) and stages them for the app container.
       initContainers:
         - name: nvngx-bridge
-          image: ghcr.io/games-on-whales/steam:fedora-43
+          image: ghcr.io/games-on-whales/steam:fedora-43@sha256:4f88a5e363c783791fbbe432661d70d6775629fa8c74038b21622477cf20e0ab
           securityContext:
             # Write to the fresh cache PVC / scratch emptyDir (root-owned).
             runAsUser: 0
@@ -177,7 +177,7 @@ spec:
               set -euo pipefail
               # Must match the host NVIDIA driver shipped by the Talos extension.
               # Bump this when the node's nvidia driver/extension is upgraded.
-              VER=615.78.08
+              VER=620.70.06
               DEST=/cache
               mkdir -p "$DEST"
               if [ -f "$DEST/_nvngx.dll" ] && [ -f "$DEST/nvngx.dll" ] \
@@ -212,7 +212,7 @@ spec:
               mountPath: /work
       containers:
         - name: app
-          image: ghcr.io/games-on-whales/steam:fedora-43
+          image: ghcr.io/games-on-whales/steam:fedora-43@sha256:4f88a5e363c783791fbbe432661d70d6775629fa8c74038b21622477cf20e0ab
           # Without a GPU allocation the container gets no /dev/dri node and no
           # driver libs (CDI injection is per-allocated-container), so Sway and
           # Steam render nothing onto the Wayland display -> black video.
@@ -253,18 +253,15 @@ spec:
             runAsUser: 0
             runAsGroup: 0
           env:
-            # Gamescope on driver 615.78.08 is BROKEN (biggs.dog#622): every
-            # gamescope output buffer fails EGL import in wolf's compositor
-            # (EGL_BAD_ALLOC, app crashloop, black stream). Not 10-bit, not
-            # cross-GPU; driver rejects gamescope's exact Vulkan allocation
-            # (physically 12288-pitch, declared 12096). Kept enabled only for
-            # re-testing when the driver moves; revert to RUN_SWAY for a
-            # working stream.
-            # Older context: gamescope's WSI offers games an HDR10 swapchain
-            # directly, bypassing the compositor color management sway 1.11
-            # lacks (no wp_color_management_v1). The 2026-10-11 gamescope
-            # rejection was the missing /dev/nvidia-modeset root cause; Xid 109
-            # risk under the pre-615 driver is what the gpu-arbiter mitigates.
+            # Gamescope failed on driver 615.78.08 (biggs.dog#622): wolf's
+            # compositor rejected its output buffers with EGL_BAD_ALLOC.
+            # Sway remains the working configuration. RETEST gamescope on
+            # driver 620.70.06 before enabling it; RUN_GAMESCOPE must stay
+            # absent until that test passes.
+            # Gamescope can offer an HDR10 swapchain directly, bypassing the
+            # color management that sway 1.11 lacks. The 2026-10-11 rejection
+            # was caused by a missing /dev/nvidia-modeset. The gpu-arbiter
+            # mitigates Xid 109 risk under the older driver.
             - name: RUN_SWAY
               value: "true"
             # NOTE: RUN_GAMESCOPE must stay ABSENT (the gow startup scripts
@@ -276,13 +273,10 @@ spec:
             # exclusive-fullscreen path is what stalled under Xwayland).
             # --prefer-vk-device: pin the slot-1 5090 (10de:2b85), kept from
             # the 2026-10-11 test.
-            # NOTE (2026-10-14): with wolf < v0.2.4 gamescope crashlooped under
-            # wolf regardless of --hdr-enabled: its Wayland backend picks
-            # XBGR2101010 output whenever the host advertises it and NVIDIA
-            # 615 EGL rejects Vulkan-allocated XB30 imports. wolf v0.2.4 hides
-            # 10-bit RGB from clients, so gamescope now outputs XR24 (8-bit).
-            # --hdr-enabled is kept for the game-facing HDR10 swapchain offer;
-            # the gamescope->wolf hop is 8-bit until the NVIDIA import works.
+            # wolf v0.2.4 hides 10-bit RGB from clients, so gamescope outputs
+            # XR24 (8-bit). --hdr-enabled is retained for a future retest; the
+            # gamescope-to-wolf import failure on 615.78.08 is unverified on
+            # 620.70.06.
             - name: GAMESCOPE_MODE
               value: "--hdr-enabled -b --prefer-vk-device 10de:2b85"
             - name: PROTON_LOG

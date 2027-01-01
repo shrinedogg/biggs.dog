@@ -4,11 +4,11 @@
 # - unique metadata.name AND spec.id (kustomize rejects duplicate App names
 #   in one build; Moonlight /launch selects by id): stacie-firefox/testball/
 #   steam with ids 100-102
-# - renderNode /dev/dri/renderD130 for firefox/testball: pins those sessions to
-#   the slot-2 RTX 5090 so two concurrent sessions split across both cards
-#   (compositor + NVENC + game per card) instead of piling on renderD129.
-#   Steam is the exception and stays on renderD129: see the stacie-steam App
-#   below for why a Vulkan game cannot be split from its compositor.
+# - renderNode /dev/dri/renderD130 pins Stacie's apps to the slot-2 RTX 5090;
+#   Joey's apps use renderD129. Firefox/testball keep the established split.
+#   Stacie Steam also uses renderD130 as of 7b6d0e9e. Its earlier renderD129
+#   setting avoided a measured cross-card slowdown; RETEST Steam on
+#   620.70.06 with renderD130 before treating this placement as verified.
 # Stacie's Steam PVC requests 200Gi like joey's. openebs host-path does not
 # enforce the request; treat the requests as a planning ceiling, not a hard
 # limit. After the wipe + steam-data-2 UserVolumeConfig prerequisite, the
@@ -40,9 +40,9 @@ spec:
   wolfConfig:
     runtimeVariables:
       # DRM nodes carry host numbering: renderD128 is the AMD iGPU, renderD129
-      # the RTX 5090 in slot 1, renderD130 the RTX 5090 in slot 2. Pinning
-      # renderD129 keeps the whole session on one card: wolf's compositor and
-      # NVENC run there and the nested Sway follows wolf's dmabuf device.
+      # the RTX 5090 in slot 1, renderD130 the RTX 5090 in slot 2. This app
+      # uses renderD130; Joey's corresponding app uses renderD129. Wolf's
+      # compositor and NVENC run there and nested Sway follows its dmabuf device.
       # Which 5090 Steam/Proton render on is up to the Vulkan loader (both
       # cards are visible to the privileged app container); cross-card dmabuf
       # imports would show up as black windows or CPU copies, not verified
@@ -62,7 +62,7 @@ spec:
           effect: NoSchedule
       containers:
         - name: app
-          image: ghcr.io/games-on-whales/firefox:fedora@sha256:c926d89d0e9c6de956057e971f2a610779667439499ec1653afd927c0625c5a9
+          image: ghcr.io/games-on-whales/firefox:fedora@sha256:9dd6547f07912a7c4ee7ed00239be910f0f95ef68d0e21c71d7a1a7ea2ebe500
           resources:
             limits:
               nvidia.com/gpu: "1"
@@ -121,7 +121,7 @@ spec:
           effect: NoSchedule
   wolfConfig:
     runtimeVariables:
-      # See the firefox app above: pins the session to the slot-1 5090.
+      # See the firefox app above: pins the session to the slot-2 5090.
       renderNode: /dev/dri/renderD130
     startAudioServer: false
     startVirtualCompositor: false
@@ -198,7 +198,7 @@ spec:
               set -euo pipefail
               # Must match the host NVIDIA driver shipped by the Talos extension.
               # Bump this when the node's nvidia driver/extension is upgraded.
-              VER=615.78.08
+              VER=620.70.06
               DEST=/cache
               mkdir -p "$DEST"
               if [ -f "$DEST/_nvngx.dll" ] && [ -f "$DEST/nvngx.dll" ] \
@@ -274,27 +274,19 @@ spec:
             runAsUser: 0
             runAsGroup: 0
           env:
-            # Sway, not Gamescope: gamescope does its own Vulkan compositing on
-            # the dGPU, and under UE5/DX12 load that extra GPU work triggers
-            # NVRM Xid 109 (CTX SWITCH TIMEOUT) -> vkd3d-proton VK_ERROR_DEVICE_LOST
-            # -> UE5 GPU crash (Fatal error!) every launch. Under Sway the game
-            # runs without that crash (the original symptom was a display/tiling
-            # issue, not a GPU fault), so Sway gets further than gamescope.
+            # Sway, not Gamescope. Gamescope failed EGL buffer imports in
+            # wolf on driver 615.78.08 (biggs.dog#622); UE5/DX12 testing also
+            # recorded Xid 109 and vkd3d-proton device loss. Sway is the working
+            # configuration. RETEST gamescope on 620.70.06 before enabling it.
             # Sway's wl_drm abort under stock wolf is fixed by the patched
-            # shrinedogg/wolf image (see helmrelease.yaml WOLF_IMAGE). The
-            # tiling/display behavior is then troubleshot separately.
+            # shrinedogg/wolf image (see helmrelease.yaml WOLF_IMAGE).
             - name: RUN_SWAY
               value: "true"
-            # Gamescope env kept commented for easy re-enable; unused while
-            # RUN_SWAY=true (launch-comp.sh only honors GAMESCOPE_* when
-            # RUN_GAMESCOPE is set). GAMESCOPE_MODE pins gamescope to the dGPU
-            # via --prefer-vk-device (vendor:device PCI ids) because the
-            # privileged container sees nv-01's AMD iGPU too and gamescope picks
-            # it first otherwise -> CVulkanTexture::BInit assertion.
-            # - name: RUN_GAMESCOPE
-            #   value: "true"
-            # - name: GAMESCOPE_MODE
-            #   value: "-b --prefer-vk-device 10de:2b85"
+            # Keep GAMESCOPE_MODE aligned with Joey's Steam app for the 620.70.06
+            # retest. RUN_GAMESCOPE must stay absent: the startup scripts test
+            # presence, so even value "false" enables gamescope.
+            - name: GAMESCOPE_MODE
+              value: "--hdr-enabled -b --prefer-vk-device 10de:2b85"
             - name: PROTON_LOG
               value: "1"
             # Same fix as the wolf sidecar (user.yaml): the CDI hook drops the
@@ -537,7 +529,7 @@ spec:
                               print("game", hex(game), repr(wm_name(d, game)),
                                     "focus", hex(f), flush=True)
                           # 0 = None, 1 = PointerRoot: nothing to steal back from.
-                          if f not in (0, 1, game) and not wm_class(d, f) and not wm_name(d, f):
+                          if f not in (0, 1, game.value) and not wm_class(d, f) and not wm_name(d, f):
                               x.XSetInputFocus(d, game, REVERT_TO_PARENT, 0)
                               x.XSync(d, 0)
                               if DEBUG:
@@ -713,20 +705,14 @@ spec:
             sizeLimit: 4Gi
   wolfConfig:
     runtimeVariables:
-      # Steam MUST share a card with wolf's compositor, so this is renderD129
-      # (slot-1 5090) like joey's copy, NOT renderD130 like the apps above.
-      # The app container is privileged and sees both 5090s; VK_DRIVER_FILES
-      # only drops the AMD iGPU, so the Vulkan loader still enumerates both
-      # NVIDIA cards (device 0 = 0000:01:00.0 = renderD129) and DXVK /
-      # vkd3d-proton always take device 0. renderNode pins only the compositor
-      # + NVENC side, so renderD130 here rendered the game on GPU 0 and
-      # presented it through sway/Xwayland on GPU 1 (cross-card dmabuf import
-      # -> CPU copies): in-game CPU/GPU frame times stayed normal while the
-      # Steam overlay counted ~7 FPS. Verified live 2026-12-13 with nvidia-smi
-      # per-process GPU placement in both session pods (stacie split, joey
-      # whole on GPU 0). Two identical 5090s cannot be told apart by any
-      # supported filter (VKD3D_FILTER_DEVICE_NAME is name-based,
-      # VK_LOADER_DEVICE_SELECT only reorders by vendor:device,
-      # VK_LOADER_DEVICE_ID_FILTER filters on deviceID - all identical), so the
-      # whole session has to sit on the card the game picks.
+      # Stacie Steam uses renderD130 (slot-2 5090), retained from 7b6d0e9e.
+      # Joey Steam uses renderD129. The app container is privileged and sees
+      # both 5090s; VK_DRIVER_FILES drops only the AMD iGPU. Vulkan therefore
+      # still enumerates both NVIDIA cards and DXVK / vkd3d-proton can select a
+      # different card from wolf's compositor and NVENC.
+      #
+      # RETEST REQUIRED on driver 620.70.06: on 615.78.08, renderD130 here
+      # produced a cross-card dmabuf path with CPU copies and a Steam overlay
+      # near 7 FPS (live nvidia-smi placement check, 2026-12-13). renderD129
+      # avoided that result. The current renderD130 value is not yet verified.
       renderNode: /dev/dri/renderD130
