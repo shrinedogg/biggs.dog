@@ -729,5 +729,4 @@ spec:
       # VK_LOADER_DEVICE_SELECT only reorders by vendor:device,
       # VK_LOADER_DEVICE_ID_FILTER filters on deviceID - all identical), so the
       # whole session has to sit on the card the game picks.
-      renderNode: /dev/dri/renderD129
-
+      renderNode: /dev/dri/renderD130
