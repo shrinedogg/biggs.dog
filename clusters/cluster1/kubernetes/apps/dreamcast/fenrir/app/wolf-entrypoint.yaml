@@ -112,6 +112,8 @@ data:
       if [ "${NVENC_ELEMENTS:-}" = "autogpu" ]; then
         gow_log "NVENC elements: $(grep -o -E '\bnv(autogpu)?(h264|h265|av1)enc\b' "$wolf_cfg" | sort -u | tr '\n' ' ')"
       fi
+    elif [ "${NVENC_ELEMENTS:-}" = "autogpu" ]; then
+      gow_log "WARNING: NVENC_ELEMENTS=autogpu but ${wolf_cfg} is not present; element switch not applied"
     fi
 
     gow_log "Launching the container's startup script as root"
