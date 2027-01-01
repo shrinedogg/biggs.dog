@@ -790,7 +790,13 @@ spec:
       # at 4 MiB with no encoder session. Of the NVIDIA nodes, the app
       # container had only /dev/nvidia0, card2 and renderD130. vulkaninfo
       # listed one RTX 5090. The kernel error count stayed at 45.
-      # Not yet run: both Steam sessions at the same time.
+      #
+      # Both Steam sessions at once, 17:42 to 17:45 UTC the same day: DCGM
+      # showed GPU 0 with Joey's game (27-31 % load, up to 7,613 MiB, encoder
+      # load 6 %) and GPU 1 with this one (31-33 % load, up to 7,885 MiB,
+      # encoder load 5 %). Both streams ran at 60 FPS. The kernel error count
+      # stayed at 45. Before the fix, GPU 0 carried both games and both
+      # encoders.
       #
       # To undo, set PIN_TO_WOLF_GPU to "false" and delete NVENC_ELEMENTS.
       # renderD129 here is the known-good single-card layout.
