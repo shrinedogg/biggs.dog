@@ -36,7 +36,7 @@ spec:
         - name: vault-clone
           # Digest = the registry image index, cross-checked two ways (Docker
           # Hub tag record == sha256 of the fetched index bytes).
-          image: docker.io/alpine/git:v2.56.1@sha256:9715cfe170c5ace9f686bf65e325bca30296b8ad7ba20a910e4db2df17a224d5
+          image: docker.io/alpine/git:v2.56.1@sha256:6b1d697616ee661cada7b2eb3e46202087ccb6aa14cdee2b316b3cf0f2930d06
           command:
             - /bin/sh
             - -c
