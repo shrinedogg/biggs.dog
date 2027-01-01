@@ -6,9 +6,9 @@
 #   steam with ids 100-102
 # - renderNode /dev/dri/renderD130 pins Stacie's apps to the slot-2 RTX 5090;
 #   Joey's apps use renderD129. Firefox/testball keep the established split.
-#   Stacie Steam also uses renderD130 as of 7b6d0e9e. Its earlier renderD129
-#   setting avoided a measured cross-card slowdown; RETEST Steam on
-#   620.70.06 with renderD130 before treating this placement as verified.
+#   Stacie Steam also uses renderD130 as of 7b6d0e9e. The retest on
+#   620.70.06 (2027-01-01) found the game on the other card again, so the
+#   Steam App now sets PIN_TO_WOLF_GPU; see its renderNode comment.
 # Stacie's Steam PVC requests 200Gi like joey's. openebs host-path does not
 # enforce the request; treat the requests as a planning ceiling, not a hard
 # limit. After the wipe + steam-data-2 UserVolumeConfig prerequisite, the
@@ -325,6 +325,13 @@ spec:
               value: "1"
             - name: DXVK_ENABLE_NVAPI
               value: "1"
+            # One card per session: with the value "true", the start script
+            # below removes the other RTX 5090's device nodes from this
+            # container. That leaves the game, Steam and sway only the card wolf
+            # composites on (renderNode at the end of this App). Set it to
+            # "false" to go back to both cards visible.
+            - name: PIN_TO_WOLF_GPU
+              value: "true"
           # NOTE: do not set NVIDIA_DRIVER_CAPABILITIES here. The operator
           # already appends NVIDIA_DRIVER_CAPABILITIES=all to the app container
           # (session.go), and a duplicate env key makes the server-side-apply
@@ -350,6 +357,56 @@ spec:
                 echo "Waiting for pulse socket..." >&2
                 sleep 1
               done
+
+              # One card per session. wolf composites this session on the card
+              # of the App's renderNode and publishes that node next to the
+              # Wayland socket (wolf-root-entrypoint ConfigMap). This container
+              # is privileged, so it holds the device nodes of both RTX 5090s,
+              # and a client that picks its own GPU does not follow wolf: on
+              # 2027-01-01 the game rendered on 0000:01:00.0 while wolf
+              # composited on 0000:03:00.0. With PIN_TO_WOLF_GPU=true, remove
+              # the nodes of every other NVIDIA card. The NVIDIA nodes that are
+              # left are the set CDI gives an unprivileged container for wolf's
+              # card. /dev is this container's own tmpfs: the host and the
+              # other containers of the pod keep all nodes. Nothing is removed
+              # when the card cannot be resolved.
+              pin_to_wolf_gpu() {
+                local node="" keep="" minor="" dev name removed="" mdf=""
+                [ "${PIN_TO_WOLF_GPU:-}" = "true" ] || return 0
+                node="$(cat "$XDG_RUNTIME_DIR/wolf-render-node" 2>/dev/null || true)"
+                if [ -n "$node" ] && [ -e "$node" ]; then
+                  keep="$(basename "$(readlink -f "/sys/class/drm/$(basename "$node")/device" 2>/dev/null)")"
+                  # The device minor is not the GPU index: on nv-01
+                  # 0000:01:00.0 is /dev/nvidia1 and 0000:03:00.0 is
+                  # /dev/nvidia0.
+                  minor="$(sed -n 's/^Device Minor:[[:space:]]*\([0-9][0-9]*\)[[:space:]]*$/\1/p' "/proc/driver/nvidia/gpus/$keep/information" 2>/dev/null || true)"
+                fi
+                if [ -z "$minor" ] || [ ! -e "/dev/nvidia$minor" ]; then
+                  echo "gpu-pin: cannot resolve wolf's render node '$node' (read from $XDG_RUNTIME_DIR/wolf-render-node) to an NVIDIA card (pci '$keep'); all cards stay visible" >&2
+                  return 0
+                fi
+                for dev in /dev/nvidia[0-9]*; do
+                  [ -e "$dev" ] || continue
+                  [ "$dev" = "/dev/nvidia$minor" ] && continue
+                  rm -f "$dev" 2>/dev/null && removed="$removed $dev" || echo "gpu-pin: could not remove $dev" >&2
+                done
+                for dev in /sys/class/drm/card[0-9]* /sys/class/drm/renderD[0-9]*; do
+                  name="$(basename "$dev")"
+                  case "$name" in *-*) continue ;; esac
+                  [ "$(cat "$dev/device/vendor" 2>/dev/null)" = "0x10de" ] || continue
+                  [ "$(basename "$(readlink -f "$dev/device")")" = "$keep" ] && continue
+                  [ -e "/dev/dri/$name" ] || continue
+                  rm -f "/dev/dri/$name" 2>/dev/null && removed="$removed /dev/dri/$name" || echo "gpu-pin: could not remove /dev/dri/$name" >&2
+                done
+                echo "gpu-pin: keeping $keep ($node, /dev/nvidia$minor); removed:${removed:- nothing}" >&2
+                # A root NVIDIA client re-creates a missing /dev/nvidiaN when
+                # the driver's ModifyDeviceFiles is 1. The container toolkit
+                # sets it to 0 in the containers it edits (CDI hook
+                # disable-device-node-modification).
+                mdf="$(sed -n 's/^ModifyDeviceFiles:[[:space:]]*//p' /proc/driver/nvidia/params 2>/dev/null || true)"
+                [ "$mdf" = "0" ] || echo "gpu-pin: WARNING: ModifyDeviceFiles is '${mdf:-unreadable}' here, so a root NVIDIA client such as nvidia-smi can re-create the removed /dev/nvidiaN" >&2
+              }
+              pin_to_wolf_gpu
 
               # Sway config hook: the GOW base sway config (see launch-comp.sh)
               # includes /home/retro/.config/sway/custom-cfg at the top, and
@@ -705,14 +762,27 @@ spec:
             sizeLimit: 4Gi
   wolfConfig:
     runtimeVariables:
-      # Stacie Steam uses renderD130 (slot-2 5090), retained from 7b6d0e9e.
-      # Joey Steam uses renderD129. The app container is privileged and sees
-      # both 5090s; VK_DRIVER_FILES drops only the AMD iGPU. Vulkan therefore
-      # still enumerates both NVIDIA cards and DXVK / vkd3d-proton can select a
-      # different card from wolf's compositor and NVENC.
+      # Stacie Steam uses renderD130 (slot-2 5090, 0000:03:00.0); Joey Steam
+      # uses renderD129 (slot 1, 0000:01:00.0). renderNode moves wolf's
+      # compositor only. The app container is privileged and holds the device
+      # nodes of both 5090s (VK_DRIVER_FILES drops only the AMD iGPU), so a
+      # client that picks its own GPU, such as a Vulkan game, can use the
+      # other card.
       #
-      # RETEST REQUIRED on driver 620.70.06: on 615.78.08, renderD130 here
-      # produced a cross-card dmabuf path with CPU copies and a Steam overlay
-      # near 7 FPS (live nvidia-smi placement check, 2026-12-13). renderD129
-      # avoided that result. The current renderD130 value is not yet verified.
+      # Retest on driver 620.70.06, 2027-01-01, three sessions on renderD130
+      # with Path of Exile 2 (renderer_type=Vulkan in its config): the game
+      # still rendered on slot 1, as on 615.78.08 (Steam overlay near 7 FPS,
+      # 2026-12-13; the frame rate was not measured this time). DCGM while the
+      # sessions streamed: GPU 1 at 4-7 % load and 1,050-1,803 MiB, GPU 0 with
+      # both games (up to 15,722 MiB) and both NVENC sessions. The kernel
+      # logged 45 "Failed to import NVKMS memory to GEM object" errors for GPU
+      # ID 0x300 (this card), all inside those sessions and none outside them
+      # since boot. They come from __nv_drm_gem_nvkms_prime_dup: a dma-buf
+      # from the other NVIDIA card that this card's DRM device could not take.
+      #
+      # Fix, NOT YET PROVEN on nv-01: PIN_TO_WOLF_GPU=true on the app
+      # container leaves it only this card, and NVENC_ELEMENTS=autogpu on
+      # Stacie's wolf sidecar (user.yaml) moves the encoder here as well. If
+      # the session does not come up, set PIN_TO_WOLF_GPU to "false".
+      # renderD129 here is the known-good single-card layout.
       renderNode: /dev/dri/renderD130

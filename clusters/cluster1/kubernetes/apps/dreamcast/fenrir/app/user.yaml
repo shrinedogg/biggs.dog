@@ -169,6 +169,15 @@ spec:
         # the session still logs "[ENET] Sending HDR mode (enabled=0)".
         - name: WOLF_ENABLE_HDR
           value: "FALSE"
+        # Encode on the card wolf composites on (the App's renderNode: the
+        # slot-2 5090 for all of Stacie's apps). wolf's default NVENC elements
+        # are bound to the first card. With this set, the wolf-root-entrypoint
+        # script switches wolf's config to the nvautogpu* elements, which
+        # encode on the card that holds the frame; see wolf-entrypoint.yaml.
+        # Delete the entry to go back to wolf's defaults. The script tests for
+        # the exact value "autogpu".
+        - name: NVENC_ELEMENTS
+          value: autogpu
       volumeMounts:
         - name: wolf-root-entrypoint
           mountPath: /entrypoint.sh
