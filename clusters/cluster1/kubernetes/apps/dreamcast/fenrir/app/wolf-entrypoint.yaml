@@ -6,6 +6,11 @@
 # user=root, so a non-root supervisord dies with "Can't drop privilege as
 # nonroot user". This wrapper keeps the init-script behavior but forces root
 # and execs the startup script without dropping privileges.
+#
+# It also does two GPU jobs for the dual-5090 node, both explained at the
+# blocks below: it publishes wolf's render node for the app container, and
+# for a User that sets NVENC_ELEMENTS=autogpu it switches wolf's NVENC
+# elements to the ones that encode on that card.
 apiVersion: v1
 kind: ConfigMap
 metadata:
@@ -55,6 +60,60 @@ data:
       else
         gow_log "WARNING: WOLF_RENDER_NODE=${WOLF_RENDER_NODE:-unset} is not present and no NVIDIA render node was found under /dev/dri; wolf will fall back to software encoding"
       fi
+    fi
+
+    # Tell the app container which card wolf composites on. XDG_RUNTIME_DIR is
+    # the pod-shared wolf-runtime volume, so the app finds this file next to
+    # the Wayland socket. A Steam App that sets PIN_TO_WOLF_GPU=true uses it to
+    # remove every other NVIDIA card from its own /dev (apps.yaml,
+    # apps-stacie.yaml). Written after the fallback above, so it names the node
+    # wolf really uses.
+    printf '%s\n' "${WOLF_RENDER_NODE:-/dev/dri/renderD128}" \
+      > "${XDG_RUNTIME_DIR:-/tmp/sockets}/wolf-render-node" \
+      || gow_log "WARNING: could not publish the render node for the app container"
+
+    # NVENC on the render node's card. wolf creates its CUDA context on that
+    # card, so the frames live there, but its config names the fixed-device
+    # elements nvh264enc, nvh265enc and nvav1enc, and GStreamer binds those to
+    # the first card (0000:01:00.0, renderD129). A renderD130 session then
+    # copies each frame through system memory and encodes on slot 1. Measured
+    # 2027-01-01 on driver 620.70.06: two NVENC sessions on GPU 0, none on
+    # GPU 1, and no encoder use on GPU 1 in 30 days of DCGM data. The
+    # nvautogpu*enc elements open NVENC on the CUDA context of the incoming
+    # frame instead (gst-plugins-bad 1.26.7, sys/nvcodec/gstnvh265encoder.cpp,
+    # select_device).
+    #
+    # Opt-in per user: NVENC_ELEMENTS=autogpu in the User's wolf sidecar env
+    # (user.yaml). wolf reads its pipelines from config.toml on the wolf-data
+    # volume and writes that file only when it is missing, so the names are
+    # set here on every start, and without the env they are set back to wolf's
+    # defaults: deleting the env entry undoes the change at the next session
+    # start. A file that already has the wanted names is not written. Not
+    # covered: the first start on a new volume (wolf writes the file after
+    # this script) and Apps without a volumeClaimTemplate (a new file every
+    # session).
+    wolf_cfg="${HOST_APPS_STATE_FOLDER:-/mnt/data/wolf}/cfg/config.toml"
+    if [ -f "$wolf_cfg" ]; then
+      for codec in h264 h265 av1; do
+        nvenc_from="nvautogpu${codec}enc" nvenc_to="nv${codec}enc"
+        if [ "${NVENC_ELEMENTS:-}" = "autogpu" ]; then
+          if gst-inspect-1.0 --exists "nvautogpu${codec}enc"; then
+            nvenc_from="nv${codec}enc" nvenc_to="nvautogpu${codec}enc"
+          else
+            gow_log "WARNING: NVENC_ELEMENTS=autogpu but GStreamer has no nvautogpu${codec}enc; ${codec} stays on wolf's default"
+          fi
+        fi
+        if grep -q -E "\\b${nvenc_from}\\b" "$wolf_cfg"; then
+          sed -i -E "s/\\b${nvenc_from}\\b/${nvenc_to}/g" "$wolf_cfg" \
+            && gow_log "NVENC: ${nvenc_from} -> ${nvenc_to} in ${wolf_cfg}" \
+            || gow_log "WARNING: could not write ${wolf_cfg}; NVENC element stays ${nvenc_from}"
+        fi
+      done
+      if [ "${NVENC_ELEMENTS:-}" = "autogpu" ]; then
+        gow_log "NVENC elements: $(grep -o -E '\bnv(autogpu)?(h264|h265|av1)enc\b' "$wolf_cfg" | sort -u | tr '\n' ' ')"
+      fi
+    elif [ "${NVENC_ELEMENTS:-}" = "autogpu" ]; then
+      gow_log "WARNING: NVENC_ELEMENTS=autogpu but ${wolf_cfg} is not present; element switch not applied"
     fi
 
     gow_log "Launching the container's startup script as root"
