@@ -14,7 +14,6 @@
   "suppressNotifications": ["prEditedNotification", "prIgnoreNotification"],
   "rebaseWhen": "conflicted",
   "schedule": ["* 10 * * *"],
-  "ignorePaths": ["**/apps.yaml"],
   "flux": {
     "managerFilePatterns": ["/(^|/)clusters/.+\\.ya?ml$/"]
   },

@@ -715,7 +715,4 @@ spec:
       # produced a cross-card dmabuf path with CPU copies and a Steam overlay
       # near 7 FPS (live nvidia-smi placement check, 2026-12-13). renderD129
       # avoided that result. The current renderD130 value is not yet verified.
-      # The earlier comment that identical cards have no supported selector is
-      # stale: current DXVK and vkd3d-proton support PCI/UUID/device-index
-      # selectors; do not add one without testing the whole render path.
       renderNode: /dev/dri/renderD130
