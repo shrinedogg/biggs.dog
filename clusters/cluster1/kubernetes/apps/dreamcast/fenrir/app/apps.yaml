@@ -320,9 +320,14 @@ spec:
             # One card per session: with the value "true", the start script
             # below removes the other RTX 5090's device nodes from this
             # container. That leaves the game, Steam and sway only the card wolf
-            # composites on (renderNode at the end of this App). "false" here
-            # until the stacie-steam retest of this pin passes: Joey's session
-            # is on one card already, because his renderNode is the first card.
+            # composites on (renderNode at the end of this App). "false" here:
+            # Joey's session is on one card already, because his renderNode is
+            # the first card. The pin passed on stacie-steam on 2027-01-01
+            # (see the renderNode comment in apps-stacie.yaml). Before "true"
+            # here, test a Joey session with it: his card is not the last
+            # GPU, so NVENC or NVDEC use inside this container can fail when
+            # the other card's node is gone (docs/NOTES.md, Privileged Wolf
+            # sidecar; NVIDIA/nvidia-container-toolkit#1249).
             - name: PIN_TO_WOLF_GPU
               value: "false"
           # NOTE: do not set NVIDIA_DRIVER_CAPABILITIES here. The operator
