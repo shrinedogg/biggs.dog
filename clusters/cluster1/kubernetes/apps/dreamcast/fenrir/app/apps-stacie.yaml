@@ -780,9 +780,18 @@ spec:
       # since boot. They come from __nv_drm_gem_nvkms_prime_dup: a dma-buf
       # from the other NVIDIA card that this card's DRM device could not take.
       #
-      # Fix, NOT YET PROVEN on nv-01: PIN_TO_WOLF_GPU=true on the app
-      # container leaves it only this card, and NVENC_ELEMENTS=autogpu on
-      # Stacie's wolf sidecar (user.yaml) moves the encoder here as well. If
-      # the session does not come up, set PIN_TO_WOLF_GPU to "false".
+      # Fix (PR #1056): PIN_TO_WOLF_GPU=true on the app container leaves it
+      # only this card, and NVENC_ELEMENTS=autogpu on Stacie's wolf sidecar
+      # (user.yaml) moves the encoder here as well.
+      #
+      # Verified on nv-01, 2027-01-01 from 17:35 UTC, one session with Path
+      # of Exile 2 and no Joey session: nvidia-smi showed GPU 1 (this card)
+      # at 36 % load, 7,180 MiB and one encoder session at 60 FPS, and GPU 0
+      # at 4 MiB with no encoder session. Of the NVIDIA nodes, the app
+      # container had only /dev/nvidia0, card2 and renderD130. vulkaninfo
+      # listed one RTX 5090. The kernel error count stayed at 45.
+      # Not yet run: both Steam sessions at the same time.
+      #
+      # To undo, set PIN_TO_WOLF_GPU to "false" and delete NVENC_ELEMENTS.
       # renderD129 here is the known-good single-card layout.
       renderNode: /dev/dri/renderD130
