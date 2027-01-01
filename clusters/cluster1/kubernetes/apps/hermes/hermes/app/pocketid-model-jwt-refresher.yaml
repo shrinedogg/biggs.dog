@@ -160,10 +160,11 @@ spec:
                     first=1
                     for a in minimax mistral glm; do
                       tok=$(curl -fsS -X POST "$POCKETID_TOKEN_URL" \
-                        -F grant_type=client_credentials \
-                        -F client_id="$POCKETID_CLIENT_ID" \
-                        -F client_secret="$POCKETID_CLIENT_SECRET" \
-                        -F resource="https://$a.biggs.dog" -F scope=model:inference \
+                        --data-urlencode grant_type=client_credentials \
+                        --data-urlencode client_id="$POCKETID_CLIENT_ID" \
+                        --data-urlencode client_secret="$POCKETID_CLIENT_SECRET" \
+                        --data-urlencode resource="https://$a.biggs.dog" \
+                        --data-urlencode scope=model:inference \
                         | sed -n 's/.*"access_token":"\([^"]*\)".*/\1/p')
                       [ -n "$tok" ] || { echo "refresher: no access_token for $a"; exit 1; }
                       [ $first -eq 1 ] || json="$json,"
