@@ -28,7 +28,7 @@ spec:
       priorityClassName: system-node-critical
       containers:
         - name: generic-device-plugin
-          image: ghcr.io/squat/generic-device-plugin@sha256:80bb979734d44e73c1a1905c93c9d84a41dcfd1713b71de16650c66188ae6d55
+          image: ghcr.io/squat/generic-device-plugin@sha256:3be9376c0f4b39944cd90a4945c247ee00a963d346eecdf3a0e7e0830372feba
           args:
             # The :latest image changed the default domain to devic.es;
             # fenrir's User CR requests squat.ai/uinput.
